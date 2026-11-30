@@ -1,0 +1,406 @@
+{
+  "name": "SevenGrid",
+  "slug": "sevengrid",
+  "version": "1.5.5",
+  "scheme": "sevengrid",
+  "orientation": "portrait",
+  "icon": "./assets/icon.png",
+  "userInterfaceStyle": "automatic",
+  "newArchEnabled": true,
+  "ios": {
+    "supportsTablet": false,
+    "bundleIdentifier": "app.sevengrid",
+    "infoPlist": {
+      "ITSAppUsesNonExemptEncryption": false,
+      "ExpoLocalization_supportsRTL": false,
+      "CFBundleLocalizations": [
+        "en",
+        "de"
+      ]
+    }
+  },
+  "android": {
+    "package": "app.sevengrid",
+    "adaptiveIcon": {
+      "foregroundImage": "./assets/adaptive-icon.png",
+      "monochromeImage": "./assets/adaptive-icon-monochrome.png",
+      "backgroundColor": "#0A0F12"
+    },
+    "edgeToEdgeEnabled": true,
+    "predictiveBackGestureEnabled": false,
+    "permissions": [
+      "POST_NOTIFICATIONS",
+      "com.android.vending.BILLING",
+      "android.permission.USE_BIOMETRIC",
+      "android.permission.USE_FINGERPRINT"
+    ],
+    "blockedPermissions": [
+      "android.permission.READ_MEDIA_IMAGES",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.SYSTEM_ALERT_WINDOW",
+      "android.permission.WRITE_EXTERNAL_STORAGE"
+    ],
+    "allowBackup": true,
+    "intentFilters": [
+      {
+        "action": "VIEW",
+        "category": [
+          "DEFAULT"
+        ],
+        "data": [
+          {
+            "scheme": "content",
+            "mimeType": "text/csv"
+          },
+          {
+            "scheme": "content",
+            "mimeType": "text/comma-separated-values"
+          },
+          {
+            "scheme": "content",
+            "mimeType": "application/json"
+          },
+          {
+            "scheme": "file",
+            "mimeType": "text/csv"
+          },
+          {
+            "scheme": "file",
+            "mimeType": "text/comma-separated-values"
+          },
+          {
+            "scheme": "file",
+            "mimeType": "application/json"
+          }
+        ]
+      }
+    ]
+  },
+  "web": {
+    "favicon": "./assets/favicon.png"
+  },
+  "plugins": [
+    [
+      "expo-build-properties",
+      {
+        "ios": {
+          "deploymentTarget": "16.0"
+        },
+        "android": {
+          "enableMinifyInReleaseBuilds": true,
+          "enableShrinkResourcesInReleaseBuilds": true,
+          "extraProguardRules": "-keep class expo.modules.notifications.** { *; }\n-keep class com.reactnativeandroidwidget.** { *; }\n-dontwarn com.amazon.**\n-keep class com.amazon.** { *; }\n-keepattributes *Annotation*\n-keep @com.facebook.proguard.annotations.DoNotStrip class * { *; }\n-keep @com.facebook.jni.annotations.DoNotStrip class * { *; }\n-keep @com.facebook.yoga.annotations.DoNotStrip class * { *; }\n-keep @com.facebook.common.internal.DoNotStrip class * { *; }\n-keep @expo.modules.core.interfaces.DoNotStrip class * { *; }\n-keep,allowobfuscation @interface *\n-keep class expo.modules.kotlin.records.** { *; }\n-keep class * implements expo.modules.kotlin.records.ValidationBinder { *; }"
+        }
+      }
+    ],
+    "expo-router",
+    "expo-sqlite",
+    "expo-font",
+    [
+      "expo-localization",
+      {
+        "supportedLocales": [
+          "en",
+          "de"
+        ],
+        "supportsRTL": false
+      }
+    ],
+    [
+      "expo-secure-store",
+      {
+        "configureAndroidBackup": false
+      }
+    ],
+    [
+      "expo-local-authentication",
+      {
+        "faceIDPermission": "SevenGrid uses Face ID to unlock the app."
+      }
+    ],
+    [
+      "@sentry/react-native",
+      {
+        "organization": "byteside",
+        "project": "sevengrid",
+        "url": "https://de.sentry.io/",
+        "experimental_android": {
+          "enableAndroidGradlePlugin": true
+        }
+      }
+    ],
+    "expo-updates",
+    [
+      "expo-splash-screen",
+      {
+        "image": "./assets/splash-icon-light.png",
+        "imageWidth": 200,
+        "resizeMode": "contain",
+        "backgroundColor": "#FBFAF7",
+        "dark": {
+          "image": "./assets/splash-icon.png",
+          "backgroundColor": "#0A0F12"
+        }
+      }
+    ],
+    [
+      "expo-notifications",
+      {
+        "icon": "./assets/notification-icon.png",
+        "color": "#1DC7B7"
+      }
+    ],
+    "@react-native-community/datetimepicker",
+    "./plugins/with-main-activity-smallest-screen-size.js",
+    "./plugins/with-rtl-off.js",
+    "./plugins/with-backup-rules.js",
+    "./plugins/with-r8-optimize.js",
+    [
+      "./plugins/with-widget-descriptions-de.js",
+      {
+        "descriptions": {
+          "widget_sevengrid_description": "Alle Habits, die ganze Woche.",
+          "widget_sevengridhabit_description": "Eine einzelne Habit, sieben Tage.",
+          "widget_sevengridtoday_description": "Die Heute-Checkliste.",
+          "widget_sevengridclock_description": "Uhrzeit über dem, was heute offen ist.",
+          "widget_sevengridheatmap_description": "Monate einer Habit als Raster."
+        }
+      }
+    ],
+    [
+      "./plugins/with-widget-min-resize.js",
+      {
+        "widgets": [
+          {
+            "name": "SevenGrid",
+            "minResizeWidth": "160dp",
+            "minResizeHeight": "95dp"
+          },
+          {
+            "name": "SevenGridHabit",
+            "minResizeWidth": "160dp",
+            "minResizeHeight": "61dp"
+          },
+          {
+            "name": "SevenGridToday",
+            "minResizeWidth": "150dp",
+            "minResizeHeight": "95dp"
+          },
+          {
+            "name": "SevenGridHeatmap",
+            "minResizeWidth": "94dp",
+            "minResizeHeight": "96dp"
+          },
+          {
+            "name": "SevenGridClock",
+            "minResizeWidth": "215dp",
+            "minResizeHeight": "190dp",
+            "customLayout": "rn_widget_custom_sevengridclock"
+          }
+        ]
+      }
+    ],
+    [
+      "react-native-android-widget",
+      {
+        "fonts": [
+          "./assets/fonts/Ionicons.ttf",
+          "./assets/fonts/MaterialCommunityIcons.ttf",
+          "./assets/fonts/Inter-Medium.ttf",
+          "./assets/fonts/JetBrainsMono-Regular.ttf"
+        ],
+        "widgets": [
+          {
+            "name": "SevenGrid",
+            "label": "SevenGrid · Week",
+            "description": "Every habit, the whole week.",
+            "minWidth": "250dp",
+            "minHeight": "190dp",
+            "targetCellWidth": 4,
+            "targetCellHeight": 3,
+            "previewImage": "./assets/widget/sevengrid-preview.png",
+            "resizeMode": "horizontal|vertical",
+            "updatePeriodMillis": 1800000
+          },
+          {
+            "name": "SevenGridHabit",
+            "label": "SevenGrid · Habit",
+            "description": "One habit, this week.",
+            "minWidth": "180dp",
+            "minHeight": "90dp",
+            "targetCellWidth": 3,
+            "targetCellHeight": 1,
+            "previewImage": "./assets/widget/sevengridhabit-preview.png",
+            "resizeMode": "horizontal|vertical",
+            "widgetFeatures": "reconfigurable",
+            "updatePeriodMillis": 1800000
+          },
+          {
+            "name": "SevenGridClock",
+            "label": "SevenGrid · Clock",
+            "description": "Today's checklist. With the time.",
+            "minWidth": "250dp",
+            "minHeight": "212dp",
+            "targetCellWidth": 4,
+            "targetCellHeight": 2,
+            "previewImage": "./assets/widget/sevengridclock-preview.png",
+            "resizeMode": "horizontal|vertical",
+            "widgetFeatures": "reconfigurable|configuration_optional",
+            "updatePeriodMillis": 1800000
+          },
+          {
+            "name": "SevenGridToday",
+            "label": "SevenGrid · Today",
+            "description": "Today's checklist.",
+            "minWidth": "220dp",
+            "minHeight": "200dp",
+            "targetCellWidth": 3,
+            "targetCellHeight": 3,
+            "previewImage": "./assets/widget/sevengridtoday-preview.png",
+            "resizeMode": "horizontal|vertical",
+            "updatePeriodMillis": 1800000
+          },
+          {
+            "name": "SevenGridHeatmap",
+            "label": "SevenGrid · Heatmap",
+            "description": "Months of one habit, at a glance.",
+            "minWidth": "250dp",
+            "minHeight": "110dp",
+            "targetCellWidth": 4,
+            "targetCellHeight": 1,
+            "previewImage": "./assets/widget/sevengridheatmap-preview.png",
+            "resizeMode": "horizontal|vertical",
+            "widgetFeatures": "reconfigurable",
+            "updatePeriodMillis": 1800000
+          }
+        ]
+      }
+    ],
+    [
+      "./plugins/with-sevengrid-widgets.js",
+      {
+        "widgets": [
+          {
+            "name": "SevenGrid",
+            "label": "SevenGrid · Week",
+            "description": "Every habit, the whole week.",
+            "descriptionDe": "Alle Habits, die ganze Woche.",
+            "minWidth": "250dp",
+            "minHeight": "190dp",
+            "minResizeWidth": "160dp",
+            "minResizeHeight": "95dp",
+            "targetCellWidth": 4,
+            "targetCellHeight": 3,
+            "resizeMode": "horizontal|vertical",
+            "previewImage": "./assets/widget/sevengrid-preview.png",
+            "updatePeriodMillis": 1800000,
+            "providerBase": "expo.modules.sevengridwidgets.provider.GridProvider",
+            "initialLayout": {}
+          },
+          {
+            "name": "SevenGridHabit",
+            "label": "SevenGrid · Habit",
+            "description": "One habit, this week.",
+            "descriptionDe": "Eine einzelne Habit, sieben Tage.",
+            "minWidth": "180dp",
+            "minHeight": "90dp",
+            "minResizeWidth": "160dp",
+            "minResizeHeight": "61dp",
+            "targetCellWidth": 3,
+            "targetCellHeight": 1,
+            "resizeMode": "horizontal|vertical",
+            "previewImage": "./assets/widget/sevengridhabit-preview.png",
+            "widgetFeatures": "reconfigurable",
+            "updatePeriodMillis": 1800000,
+            "providerBase": "expo.modules.sevengridwidgets.provider.HabitProvider",
+            "initialLayout": {}
+          },
+          {
+            "name": "SevenGridClock",
+            "label": "SevenGrid · Clock",
+            "description": "Today's checklist. With the time.",
+            "descriptionDe": "Uhrzeit über dem, was heute offen ist.",
+            "minWidth": "250dp",
+            "minHeight": "212dp",
+            "minResizeWidth": "215dp",
+            "minResizeHeight": "190dp",
+            "targetCellWidth": 4,
+            "targetCellHeight": 2,
+            "resizeMode": "horizontal|vertical",
+            "previewImage": "./assets/widget/sevengridclock-preview.png",
+            "widgetFeatures": "reconfigurable|configuration_optional",
+            "updatePeriodMillis": 1800000,
+            "rnawCustomLayout": "rn_widget_custom_sevengridclock",
+            "providerBase": "expo.modules.sevengridwidgets.provider.ClockProvider",
+            "initialLayout": {}
+          },
+          {
+            "name": "SevenGridToday",
+            "label": "SevenGrid · Today",
+            "description": "Today's checklist.",
+            "descriptionDe": "Die Heute-Checkliste.",
+            "minWidth": "220dp",
+            "minHeight": "200dp",
+            "minResizeWidth": "150dp",
+            "minResizeHeight": "95dp",
+            "targetCellWidth": 3,
+            "targetCellHeight": 3,
+            "resizeMode": "horizontal|vertical",
+            "previewImage": "./assets/widget/sevengridtoday-preview.png",
+            "updatePeriodMillis": 1800000,
+            "providerBase": "expo.modules.sevengridwidgets.provider.TodayProvider",
+            "initialLayout": {}
+          },
+          {
+            "name": "SevenGridHeatmap",
+            "label": "SevenGrid · Heatmap",
+            "description": "Months of one habit, at a glance.",
+            "descriptionDe": "Monate einer Habit als Raster.",
+            "minWidth": "250dp",
+            "minHeight": "110dp",
+            "minResizeWidth": "94dp",
+            "minResizeHeight": "96dp",
+            "targetCellWidth": 4,
+            "targetCellHeight": 1,
+            "resizeMode": "horizontal|vertical",
+            "previewImage": "./assets/widget/sevengridheatmap-preview.png",
+            "widgetFeatures": "reconfigurable",
+            "updatePeriodMillis": 1800000,
+            "providerBase": "expo.modules.sevengridwidgets.provider.HeatmapProvider",
+            "initialLayout": {}
+          }
+        ],
+        "glance": [],
+        "rnawPresent": true,
+        "fonts": []
+      }
+    ],
+    "expo-mail-composer"
+  ],
+  "experiments": {
+    "typedRoutes": true
+  },
+  "runtimeVersion": {
+    "policy": "appVersion"
+  },
+  "updates": {
+    "enabled": false,
+    "fallbackToCacheTimeout": 0,
+    "url": "https://u.expo.dev/52e7f599-b6b6-4213-8dc1-e336b0145151"
+  },
+  "extra": {
+    "router": {},
+    "eas": {
+      "projectId": "52e7f599-b6b6-4213-8dc1-e336b0145151"
+    }
+  },
+  "owner": "byteside",
+  "sdkVersion": "54.0.0",
+  "platforms": [
+    "ios",
+    "android"
+  ],
+  "androidStatusBar": {
+    "backgroundColor": "#FBFAF7"
+  }
+}

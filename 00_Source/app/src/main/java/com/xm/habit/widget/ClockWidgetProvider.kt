@@ -1,0 +1,102 @@
+package com.xm.habit.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.widget.RemoteViews
+import com.xm.habit.R
+import com.xm.habit.data.Repository
+import com.xm.habit.ui.MainActivity
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+
+/** 时钟组件：时钟 + 今日未完成（最多 3 项）。6 种表盘，点击表盘切换样式/打开系统时钟，点击习惯直接打卡。 */
+class ClockWidgetProvider : AppWidgetProvider() {
+
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        val repo = Repository(context)
+        ids.forEach { id -> manager.updateAppWidget(id, build(context, repo, id)) }
+    }
+
+    companion object {
+        private val TIME_FMT = DateTimeFormatter.ofPattern("HH:mm")
+        private val FACES = listOf("◷", "◴", "◵", "◶", "⌚", "🕐")
+
+        fun build(context: Context, repo: Repository, widgetId: Int): RemoteViews {
+            val pkg = context.packageName
+            val rv = RemoteViews(pkg, R.layout.widget_clock)
+            rv.removeAllViews(R.id.widget_root)
+
+            val face = WidgetConfig.getClockFace(context, widgetId)
+            val time = LocalTime.now().format(TIME_FMT)
+            val clockText = "${FACES[face]}  $time"
+            val clockView = WeekWidgetProvider.textRv(pkg, clockText, 26f, Color.DKGRAY)
+            rv.addView(R.id.widget_root, clockView)
+
+            val today = LocalDate.now().toString()
+            val checks = repo.checks().filter { it.date == today }.associateBy { it.habitId }
+            val skips = repo.skips().filter { it.date == today }.map { it.habitId }.toSet()
+            val habits = repo.habits(false).filter { it.id !in skips }
+                .filter { (checks[it.id]?.count ?: 0) == 0 }.take(3)
+
+            if (habits.isEmpty()) {
+                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, context.getString(R.string.all_done_today), 11f, Color.GRAY))
+            }
+            habits.forEach { h ->
+                val row = RemoteViews(pkg, R.layout.widget_row)
+                val label = WeekWidgetProvider.textRv(pkg, "${h.icon ?: "○"} ${h.name.take(12)}", 10f, Color.DKGRAY)
+                row.addView(R.id.row, label)
+                // 点击该行直接打卡
+                val checkIntent = Intent(context, CheckInReceiver::class.java).apply {
+                    action = CheckInReceiver.ACTION_CHECK_IN
+                    putExtra(CheckInReceiver.EXTRA_HABIT_ID, h.id)
+                }
+                val checkPi = PendingIntent.getBroadcast(
+                    context, (h.id + widgetId).hashCode(), checkIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                row.setOnClickPendingIntent(R.id.row, checkPi)
+                rv.addView(R.id.widget_root, row)
+            }
+
+            // 点击时间区：切换表盘样式
+            val faceIntent = Intent(context, ClockWidgetProvider::class.java).apply {
+                action = ACTION_CYCLE_FACE
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+            }
+            val facePi = PendingIntent.getBroadcast(
+                context, widgetId * 10 + 3, faceIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            rv.setOnClickPendingIntent(R.id.text, facePi)
+
+            // 整体底部点击打开 App（若未点具体行）
+            val openPi = PendingIntent.getActivity(
+                context, 99, Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            rv.setOnClickPendingIntent(R.id.widget_root, openPi)
+            return rv
+        }
+
+        const val ACTION_CYCLE_FACE = "com.xm.habit.widget.CLOCK_CYCLE_FACE"
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_CYCLE_FACE) {
+            val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1)
+            if (widgetId >= 0) {
+                WidgetConfig.cycleClockFace(context, widgetId)
+                val repo = Repository(context)
+                val manager = AppWidgetManager.getInstance(context)
+                manager.updateAppWidget(widgetId, build(context, repo, widgetId))
+                return
+            }
+        }
+        super.onReceive(context, intent)
+    }
+}

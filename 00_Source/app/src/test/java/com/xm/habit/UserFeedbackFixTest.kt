@@ -1,0 +1,152 @@
+package com.xm.habit
+
+import com.xm.habit.domain.HeatmapData
+import com.xm.habit.util.WeekUtils
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.time.DayOfWeek
+import java.time.LocalDate
+
+/**
+ * 用户反馈修复测试：覆盖覆盖升级、颜色/图标选中反馈、每周累计次数、问号提示、引导简化、热力图统计页。
+ */
+class UserFeedbackFixTest {
+
+    private val moduleRoot: File
+        get() {
+            var dir: File = File(System.getProperty("user.dir") ?: ".")
+            for (i in 0 until 4) {
+                if (File(dir, "build.gradle.kts").exists() && File(dir, "src/main").exists()) return dir
+                dir = dir.parentFile ?: break
+            }
+            return dir
+        }
+
+    private fun src(path: String) = File(moduleRoot, "src/main/java/com/xm/habit/$path").readText()
+    private fun strings() = File(moduleRoot, "src/main/res/values/strings.xml").readText()
+
+    // ---------- 修复1：覆盖升级 ----------
+
+    @Test
+    fun `applicationId reverted so new build overwrites old install`() {
+        val gradle = File(moduleRoot, "build.gradle.kts").readText()
+        assertTrue(gradle.contains("applicationId = \"app.sevengrid.clone\""))
+        assertTrue("release 必须用 debug 签名覆盖旧包", gradle.contains("signingConfig = signingConfigs.getByName(\"debug\")"))
+    }
+
+    // ---------- 修复2：颜色/图标选中反馈 ----------
+
+    @Test
+    fun `color and icon selections show visible selected state`() {
+        val editor = src("ui/HabitEditorScreen.kt")
+        assertTrue("颜色选中边框", editor.contains("Modifier.border(3.dp"))
+        assertTrue("颜色选中勾选", editor.contains("Text(\"✓\""))
+        assertTrue("图标选中边框", editor.contains("Modifier.border(2.dp"))
+        assertTrue("选中态语义标签", editor.contains("已选中颜色"))
+        assertTrue("图标选中态语义", editor.contains("已选中图标"))
+    }
+
+    // ---------- 修复3：每周累计次数 ----------
+
+    @Test
+    fun `weekly total counts all check-ins not just days`() {
+        val monday = LocalDate.of(2026, 11, 30) // 周一
+        assertEquals(DayOfWeek.MONDAY, monday.dayOfWeek)
+        val counts = mapOf(
+            "2026-11-30" to 3, // 周一 3 次
+            "2026-12-01" to 2, // 周二 2 次
+            "2026-12-06" to 1  // 周日 1 次
+        )
+        assertEquals(6, HeatmapData.weeklyTotal(counts, monday))
+    }
+
+    @Test
+    fun `weekly total ignores other weeks`() {
+        val monday = LocalDate.of(2026, 11, 30)
+        val counts = mapOf("2026-11-29" to 99, "2026-12-07" to 99, "2026-12-02" to 4)
+        assertEquals(4, HeatmapData.weeklyTotal(counts, monday))
+    }
+
+    @Test
+    fun `stats screen shows weekly total string`() {
+        val stats = src("ui/StatsScreen.kt")
+        assertTrue(stats.contains("weekly_total"))
+        assertTrue(stats.contains("HeatmapData.weeklyTotal"))
+    }
+
+    // ---------- 修复4：问号提示 ----------
+
+    @Test
+    fun `help tip component exists and editor uses it for every field`() {
+        assertTrue(File(moduleRoot, "src/main/java/com/xm/habit/ui/HelpTip.kt").exists())
+        val editor = src("ui/HabitEditorScreen.kt")
+        assertTrue("追踪时长说明", editor.contains("R.string.help_track_duration"))
+        assertTrue("计量单位说明", editor.contains("R.string.help_measure_unit"))
+        assertTrue("每日目标说明", editor.contains("R.string.help_daily_target"))
+        assertTrue("周目标说明", editor.contains("R.string.help_weekly_goal"))
+        assertTrue("部分完成说明", editor.contains("R.string.help_partial"))
+        assertTrue("允许超额说明", editor.contains("R.string.help_overshoot"))
+    }
+
+    @Test
+    fun `help explanations exist in strings`() {
+        val s = strings()
+        assertTrue(s.contains("help_track_duration"))
+        assertTrue(s.contains("开启后，长按格子可以记录"))
+        assertTrue(s.contains("help_direction"))
+    }
+
+    // ---------- 修复5：引导简化 ----------
+
+    @Test
+    fun `onboarding does not block on habit creation`() {
+        val onboarding = src("ui/OnboardingScreen.kt")
+        assertFalse(onboarding.contains("createHabit"))
+        assertTrue(onboarding.contains("R.string.skip"))
+    }
+
+    // ---------- 修复6：热力图统计页 ----------
+
+    @Test
+    fun `heatmap cells have correct levels and ordering`() {
+        val today = LocalDate.of(2026, 12, 6) // 周日
+        val monday = WeekUtils.dates(today, WeekUtils.WEEK_START).first()
+        val counts = mapOf(
+            today.toString() to 8,                       // 今天 target=4, ratio=2 -> level 4
+            today.minusDays(1).toString() to 4,          // ratio=1 -> level 3
+            today.minusDays(2).toString() to 2,          // ratio=0.5 -> level 2
+            today.minusDays(3).toString() to 1           // ratio=0.25 -> level 1
+        )
+        val cells = HeatmapData.build(4, today, counts, emptySet(), 4)
+        assertEquals(28, cells.size) // 4 周 × 7 天
+        val todayCell = cells.first { it.date == today }
+        assertEquals(4, todayCell.level)
+        assertEquals(8, todayCell.count)
+        assertFalse(todayCell.isFuture)
+    }
+
+    @Test
+    fun `future days and skipped days have zero level`() {
+        val today = LocalDate.of(2026, 12, 3)
+        val future = today.plusDays(2).toString()
+        val skipped = today.minusDays(1).toString()
+        val counts = mapOf(future to 5, skipped to 5)
+        val cells = HeatmapData.build(2, today, counts, setOf(skipped), 1)
+        assertTrue(cells.first { it.date.toString() == future }.isFuture)
+        assertEquals(0, cells.first { it.date.toString() == future }.level)
+        assertEquals(0, cells.first { it.date.toString() == skipped }.level)
+    }
+
+    @Test
+    fun `stats screen uses dark heatmap card and is clickable`() {
+        val stats = src("ui/StatsScreen.kt")
+        assertTrue("深色卡片背景", stats.contains("HEAT_BG"))
+        assertTrue("20 周矩阵", stats.contains("HEAT_WEEKS = 20"))
+        assertTrue("格子可点击", stats.contains("onCellClick"))
+        assertTrue("使用热力图数据", stats.contains("HeatmapData.build"))
+        assertFalse("去掉粗糙进度条列表", stats.contains("LinearProgressIndicator"))
+    }
+}

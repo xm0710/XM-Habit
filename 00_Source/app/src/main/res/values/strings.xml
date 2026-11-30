@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">XM Habit</string>
+
+    <!-- 主导航 -->
+    <string name="tab_week">本周</string>
+    <string name="tab_today">今日</string>
+    <string name="tab_stats">统计</string>
+    <string name="tab_review">复盘</string>
+    <string name="tab_settings">设置</string>
+
+    <!-- 周网格 / 快捷编辑 -->
+    <string name="add_habit">添加习惯</string>
+    <string name="no_active_habits">还没有进行中的习惯，添加第一个吧</string>
+    <string name="tap_checkin_hint">点格子打卡，长按可编辑数值、笔记或休息日</string>
+    <string name="habit">习惯</string>
+    <string name="count">次数</string>
+    <string name="duration_seconds">时长（秒）</string>
+    <string name="note">笔记</string>
+    <string name="notes">笔记列表</string>
+    <string name="notes_empty">还没有笔记，长按周网格格子即可添加</string>
+    <string name="rest_day_skip">休息日 / 跳过</string>
+    <string name="save">保存</string>
+    <string name="cancel">取消</string>
+
+    <!-- Today -->
+    <string name="today">今日</string>
+    <string name="today_subtitle">只显示今天还没完成的，直接在这里勾选</string>
+    <string name="today_done">今日已完成</string>
+    <string name="all_done_today">今天都完成了</string>
+    <string name="check_in">打卡</string>
+
+    <!-- 习惯编辑器 -->
+    <string name="new_habit">新建习惯</string>
+    <string name="edit_habit">编辑习惯</string>
+    <string name="name">名称</string>
+    <string name="color">颜色</string>
+    <string name="icon">图标</string>
+    <string name="weekly_goal">每周目标天数</string>
+    <string name="at_least">至少</string>
+    <string name="at_most">至多</string>
+    <string name="daily_target_limit">每日目标 / 上限</string>
+    <string name="partial_days_count">部分完成计入周目标</string>
+    <string name="allow_overshoot">允许超额计数</string>
+    <string name="measure_unit">计量单位（可选）</string>
+    <string name="track_duration">追踪时长</string>
+    <string name="cue_situation">情境提示（Cue）</string>
+    <string name="identity_statement">身份宣言（Identity）</string>
+    <string name="daily_reminder">每日提醒时间</string>
+    <string name="skip_weekdays_hint">固定休息日（1=周一 … 7=周日，逗号分隔）</string>
+
+    <!-- 字段说明（问号 Tooltip） -->
+    <string name="help_color">选择这个习惯在日历格子上显示的颜色。</string>
+    <string name="help_icon">选择代表这个习惯的小图标，方便快速识别。</string>
+    <string name="help_weekly_goal">每周希望达成几天（1–7 天）。周一开始、周日结束。</string>
+    <string name="help_direction">至少：每周至少完成 N 天；至多：每周最多只能有 N 天，超过即未达成。</string>
+    <string name="help_daily_target">一天要点几次才算完成（1–20）。例如喝水目标 8 杯，就设为 8。</string>
+    <string name="help_partial">开启后，没达到每日目标但有过打卡的日子也算入周目标；关闭则只有完整完成的日子才算。</string>
+    <string name="help_overshoot">开启后允许一天内超过每日目标继续计数；关闭时到目标就封顶。</string>
+    <string name="help_measure_unit">计量单位，比如「毫升」「公里」。填了之后长按格子可以填具体数值。</string>
+    <string name="help_track_duration">开启后，长按格子可以记录这次习惯花了多长时间（秒）。比如冥想 600 秒。</string>
+    <string name="help_reminder">每天提醒你的时间（24 小时制，如 09:30）。需要在设置里打开提醒总开关才会生效。</string>
+    <string name="help_cue">情境提示：在什么时间、什么地点或什么情境下做这个习惯，帮助你触发行动。</string>
+    <string name="help_identity">身份宣言：把这个习惯和「我是谁」联系起来，比如「我是一个每天读书的人」。</string>
+    <string name="help_skip_weekdays">每周固定不做这个习惯的星期几。仅作视觉标记，不影响周目标天数（仍按 7 天算）。</string>
+    <string name="help_name">习惯的名称，会显示在本周网格和今日清单里。</string>
+    <string name="selected">已选中</string>
+    <string name="duplicate">复制</string>
+    <string name="archive">归档</string>
+    <string name="restore">恢复</string>
+    <string name="delete_permanently">永久删除</string>
+
+    <!-- 引导页 -->
+    <string name="onboarding_title">XM Habit</string>
+    <string name="onboarding_desc">安静地记录每周习惯，周末温和回顾。本地存储，无压力，无打扰。</string>
+    <string name="get_started">开始</string>
+    <string name="your_first_habit">你的第一个习惯</string>
+    <string name="gentle_nudge">要设个提醒吗？</string>
+    <string name="reminder_time">提醒时间</string>
+    <string name="skip">跳过</string>
+    <string name="finish">完成</string>
+
+    <!-- 周复盘 -->
+    <string name="how_was_week">这一周怎么样？</string>
+    <string name="went_well">本周顺利的事</string>
+    <string name="didnt_work">没奏效 / 烦人的事</string>
+    <string name="focus_next_week">下周聚焦</string>
+    <string name="save_reflection">保存复盘</string>
+    <string name="past_reflections">历史复盘</string>
+    <string name="delete">删除</string>
+    <string name="two_minutes">两分钟</string>
+    <string name="label_well">顺利：</string>
+    <string name="label_not">不足：</string>
+    <string name="label_focus">聚焦：</string>
+
+    <!-- 统计 -->
+    <string name="shape_of_week">一周的形状</string>
+    <string name="mood_recent_weeks">近几周心情</string>
+    <string name="stats_empty">添加习惯后查看它的每周历史</string>
+    <string name="weekly_total">本周累计 %1$d 次</string>
+    <string name="heatmap_weeks">近 %1$d 周</string>
+    <string name="heatmap_legend_less">少</string>
+    <string name="heatmap_legend_more">多</string>
+    <string name="heatmap_cell_desc">%1$s：%2$d 次</string>
+
+    <!-- 设置 -->
+    <string name="settings">设置</string>
+    <string name="manage_habits">管理习惯</string>
+    <string name="themes">主题</string>
+    <string name="week_start">周起始日</string>
+    <string name="week_start_fixed">周起始日固定为周一，网格、统计和复盘统一采用。</string>
+    <string name="monday">周一</string>
+    <string name="language">语言</string>
+    <string name="system">跟随系统</string>
+    <string name="chinese">简体中文</string>
+    <string name="english">English</string>
+    <string name="german">Deutsch</string>
+    <string name="reminders">提醒</string>
+    <string name="daily_reminders">每日提醒</string>
+    <string name="quiet_from">免打扰开始</string>
+    <string name="quiet_until">免打扰结束</string>
+    <string name="per_habit_reminders">每个习惯的提醒时间</string>
+    <string name="data">数据</string>
+    <string name="export_json">导出 JSON</string>
+    <string name="export_csv_zip">导出 CSV 压缩包</string>
+    <string name="import_backup">导入备份</string>
+    <string name="delete_all_data">删除全部数据</string>
+    <string name="delete_everything">确定删除全部数据？</string>
+    <string name="delete_everything_desc">所有习惯、打卡、笔记和复盘都将被删除，且不可恢复。</string>
+    <string name="json_exported">JSON 已导出</string>
+    <string name="csv_exported">CSV 压缩包已导出</string>
+    <string name="imported_habits">已导入 %1$d 个习惯</string>
+    <string name="import_failed">导入失败：%1$s</string>
+    <string name="widgets">小组件</string>
+    <string name="show_count_widgets">在小组件显示每日计数</string>
+    <string name="widget_theme_hint">小组件主题默认跟随 App。</string>
+    <string name="about">关于</string>
+    <string name="about_desc">XM Habit 是一款安静的每周习惯追踪：无连续打卡、无压力、无广告。</string>
+    <string name="about_local">纯本地自用，所有数据只保存在你的设备上。</string>
+    <string name="version_marker">版本标记：%1$d</string>
+    <string name="week_progress">本周 %1$d / %2$d 个目标达成</string>
+
+    <!-- 小组件 / 通知 / 磁贴 -->
+    <string name="widget_week_label">XM Habit · 本周</string>
+    <string name="widget_today_label">XM Habit · 今日</string>
+    <string name="widget_habit_label">XM Habit · 单习惯</string>
+    <string name="widget_heatmap_label">XM Habit · 热力图</string>
+    <string name="widget_clock_label">XM Habit · 时钟</string>
+    <string name="widget_add_habit_hint">请先在 App 里添加一个习惯</string>
+    <string name="notification_channel">提醒</string>
+    <string name="notification_title">XM Habit</string>
+    <string name="notification_body">今天迈出一小步？</string>
+    <string name="tile_label">XM Habit</string>
+
+    <!-- 主题名（显示用） -->
+    <string name="theme_aurora">极光</string>
+    <string name="theme_cream">奶油</string>
+    <string name="theme_paper">纸张</string>
+    <string name="theme_sienna">赭石</string>
+    <string name="theme_night">夜色</string>
+    <string name="theme_oled">纯黑 OLED</string>
+    <string name="theme_ocean">海洋</string>
+    <string name="theme_lavender">薰衣草</string>
+    <string name="theme_moss">苔绿</string>
+</resources>

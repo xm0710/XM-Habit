@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="seed">#1DC7B7</color>
+    <color name="background_light">#FBFAF7</color>
+    <color name="background_dark">#0A0F12</color>
+</resources>
