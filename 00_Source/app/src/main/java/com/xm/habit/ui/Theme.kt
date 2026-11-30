@@ -22,16 +22,6 @@ import com.xm.habit.R
 val InterFamily = FontFamily(Font(R.font.inter_medium))
 val MonoFamily = FontFamily(Font(R.font.jetbrains_mono_regular))
 
-// 原版权威配色（app_config_pretty.json）
-private val OriginalTeal = Color(0xFF1DC7B7)      // 主色（通知图标色）
-private val OriginalWarmWhite = Color(0xFFFBFAF7) // 浅色背景
-private val OriginalDarkBg = Color(0xFF0A0F12)    // 深色背景（状态栏/splash 暗色）
-
-// 深色主题色板（原包 bundle 提取）
-private val DarkSurface = Color(0xFF11181D)
-private val DarkSurfaceVariant = Color(0xFF1A2228)
-private val DarkOutline = Color(0xFF2B2233)
-
 /** 数字/格子标记用的等宽样式（原版 JetBrainsMono）。 */
 val MaterialTheme.digitStyle: TextStyle
     @Composable get() = typography.bodyMedium.copy(fontFamily = MonoFamily)
@@ -55,20 +45,66 @@ val AppTypography = Typography(
     labelSmall = TextStyle(fontFamily = MonoFamily, fontSize = 11.sp)
 )
 
-data class Palette(val name: String, val primary: Color, val background: Color, val surface: Color, val dark: Boolean, @StringRes val labelRes: Int)
+/**
+ * 一套视觉风格 = App 配色 + 小组件配色。
+ * widget* 字段供 RemoteViews 使用（通过 .toArgb() 转成 android.graphics.Color）。
+ * 设计基准来自原包 5 张预览图：深墨底 + 大圆角实心格 + 粗勾 + 进度点。
+ */
+data class Palette(
+    val name: String,
+    val primary: Color,
+    val background: Color,
+    val surface: Color,
+    val dark: Boolean,
+    @StringRes val labelRes: Int,
+    // 小组件专用（原版设计语言）
+    val widgetBg: Color,          // 卡片底
+    val widgetDone: Color,        // 完成格填充（主色）
+    val widgetDoneAlt: Color,     // 完成格第二色（原版绿/蓝交替）
+    val widgetCheck: Color,       // 勾的颜色
+    val widgetText: Color,        // 主文字
+    val widgetMuted: Color,       // 次要文字/进度条底
+    val widgetEmpty: Color        // 未完成格（空心描边色）
+)
 
+// ===== 4 种风格（用户定稿）：原版深墨 / 暖白 / 自然绿 / 少女粉 =====
 val PALETTES = listOf(
-    // 原版默认：aurora = 原包配色（暖白 + 青绿）
-    Palette("aurora", OriginalTeal, OriginalWarmWhite, Color(0xFFFFFFFF), false, R.string.theme_aurora),
-    Palette("cream", Color(0xFFC2683C), Color(0xFFFBF4E6), Color(0xFFFFFBF2), false, R.string.theme_cream),
-    Palette("paper", Color(0xFF4A6572), Color(0xFFF5F5F3), Color(0xFFFFFFFF), false, R.string.theme_paper),
-    Palette("sienna", Color(0xFFB5532F), Color(0xFFF6EDE6), Color(0xFFFDF7F2), false, R.string.theme_sienna),
-    // 原版深色：night = 原包深色色板（#0A0F12 底 + #1DC7B7 主色）
-    Palette("night", OriginalTeal, OriginalDarkBg, DarkSurface, true, R.string.theme_night),
-    Palette("oled", OriginalTeal, Color(0xFF000000), Color(0xFF0A0A0A), true, R.string.theme_oled),
-    Palette("ocean", Color(0xFF2D7FF9), Color(0xFFF2F7FC), Color(0xFFFFFFFF), false, R.string.theme_ocean),
-    Palette("lavender", Color(0xFF7C5CFC), Color(0xFFF7F4FE), Color(0xFFFFFFFF), false, R.string.theme_lavender),
-    Palette("moss", Color(0xFF4E7A4E), Color(0xFFF3F6F0), Color(0xFFFFFFFF), false, R.string.theme_moss)
+    // ① 原版深墨：忠实还原安装包预览图（深墨底 + 青绿实心格 + 粗勾）
+    Palette(
+        name = "aurora",
+        primary = Color(0xFF1DC7B7), background = Color(0xFF10181D), surface = Color(0xFF1A2228),
+        dark = true, labelRes = R.string.theme_aurora,
+        widgetBg = Color(0xFF10181D), widgetDone = Color(0xFF2E9E5B), widgetDoneAlt = Color(0xFF3B9AE1),
+        widgetCheck = Color(0xFF0F1719), widgetText = Color(0xFFECEFEE), widgetMuted = Color(0xFF6E7B80),
+        widgetEmpty = Color(0xFF39454B)
+    ),
+    // ② 暖白：赤陶主色，浅色暖调
+    Palette(
+        name = "cream",
+        primary = Color(0xFFC2683C), background = Color(0xFFFBF4E6), surface = Color(0xFFFFFBF2),
+        dark = false, labelRes = R.string.theme_cream,
+        widgetBg = Color(0xFFFBF4E6), widgetDone = Color(0xFFC2683C), widgetDoneAlt = Color(0xFFD99A5B),
+        widgetCheck = Color(0xFFFFFFFF), widgetText = Color(0xFF4A3428), widgetMuted = Color(0xFFC9B9A3),
+        widgetEmpty = Color(0xFFD8C9B3)
+    ),
+    // ③ 自然绿：苔绿主色，清爽浅调
+    Palette(
+        name = "moss",
+        primary = Color(0xFF4E7A4E), background = Color(0xFFF3F6F0), surface = Color(0xFFFFFFFF),
+        dark = false, labelRes = R.string.theme_moss,
+        widgetBg = Color(0xFFF3F6F0), widgetDone = Color(0xFF4E7A4E), widgetDoneAlt = Color(0xFF7FA86B),
+        widgetCheck = Color(0xFFFFFFFF), widgetText = Color(0xFF263A28), widgetMuted = Color(0xFFB9C8B4),
+        widgetEmpty = Color(0xFFC7D4C2)
+    ),
+    // ④ 少女粉：柔粉主色，明亮甜美
+    Palette(
+        name = "pink",
+        primary = Color(0xFFE86FA0), background = Color(0xFFFFF5F8), surface = Color(0xFFFFFFFF),
+        dark = false, labelRes = R.string.theme_pink,
+        widgetBg = Color(0xFFFFF5F8), widgetDone = Color(0xFFE86FA0), widgetDoneAlt = Color(0xFFF4A6C4),
+        widgetCheck = Color(0xFFFFFFFF), widgetText = Color(0xFF5A3042), widgetMuted = Color(0xFFE8CDD8),
+        widgetEmpty = Color(0xFFF0D9E2)
+    )
 )
 
 fun palette(name: String): Palette = PALETTES.firstOrNull { it.name == name } ?: PALETTES.first()
@@ -82,8 +118,7 @@ fun XMHabitTheme(prefs: Prefs, content: @Composable () -> Unit) {
             primary = p.primary,
             background = p.background,
             surface = p.surface,
-            surfaceVariant = DarkSurfaceVariant,
-            outline = DarkOutline,
+            onPrimary = Color.White,
             onBackground = Color(0xFFECEFEE),
             onSurface = Color(0xFFECEFEE)
         )
@@ -92,6 +127,7 @@ fun XMHabitTheme(prefs: Prefs, content: @Composable () -> Unit) {
             primary = p.primary,
             background = p.background,
             surface = p.surface,
+            onPrimary = Color.White,
             onBackground = Color(0xFF1B2226),
             onSurface = Color(0xFF1B2226)
         )

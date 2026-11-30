@@ -1,5 +1,6 @@
 package com.xm.habit
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -46,10 +47,12 @@ class OriginalUiTest {
     fun `theme uses original color palette from app config`() {
         val theme = src("ui/Theme.kt")
         assertTrue("原版主色 #1DC7B7", theme.contains("0xFF1DC7B7"))
-        assertTrue("原版暖白背景 #FBFAF7", theme.contains("0xFFFBFAF7"))
-        assertTrue("原版深色底 #0A0F12", theme.contains("0xFF0A0F12"))
-        assertTrue("原深色面板 #11181D", theme.contains("0xFF11181D"))
-        assertTrue("原深色 variant #1A2228", theme.contains("0xFF1A2228"))
+        // 4 套定稿主题背景（深墨/奶油/自然绿/少女粉）均来自原包提取或预览图
+        assertTrue("深墨底 #10181D", theme.contains("0xFF10181D"))
+        assertTrue("深墨面板 #1A2228", theme.contains("0xFF1A2228"))
+        assertTrue("奶油背景 #FBF4E6", theme.contains("0xFFFBF4E6"))
+        assertTrue("自然绿背景 #F3F6F0", theme.contains("0xFFF3F6F0"))
+        assertTrue("少女粉背景 #FFF5F8", theme.contains("0xFFFFF5F8"))
     }
 
     @Test
@@ -62,10 +65,10 @@ class OriginalUiTest {
     }
 
     @Test
-    fun `nine themes remain and no pro restriction`() {
+    fun `four themes remain and no pro restriction`() {
         val theme = src("ui/Theme.kt")
-        val count = Regex("Palette\\(\"").findAll(theme).count()
-        assertTrue("9 套主题", count == 9)
+        val paletteBlock = theme.substringAfter("val PALETTES = listOf(").substringBefore("\nfun palette")
+        assertEquals(4, Regex("name = \"").findAll(paletteBlock).count())
         assertFalse("无 Pro 限制", theme.contains("pro ="))
     }
 
@@ -76,9 +79,9 @@ class OriginalUiTest {
     }
 
     @Test
-    fun `version bumped to v1_12_0`() {
+    fun `version bumped to v1_13_0`() {
         val gradle = File(moduleRoot, "build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 5"))
-        assertTrue(gradle.contains("versionName = \"1.12.0\""))
+        assertTrue(gradle.contains("versionCode = 6"))
+        assertTrue(gradle.contains("versionName = \"1.13.0\""))
     }
 }

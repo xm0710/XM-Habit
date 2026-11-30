@@ -30,33 +30,42 @@ class HeatmapWidgetProvider : AppWidgetProvider() {
     companion object {
         fun build(context: Context, repo: Repository, widgetId: Int): RemoteViews {
             val pkg = context.packageName
+            val p = WidgetStyle.currentPalette(repo)
             val rv = RemoteViews(pkg, R.layout.widget_heatmap)
+            rv.setInt(R.id.widget_root, "setBackgroundColor", WidgetStyle.argb(p.widgetBg))
             rv.removeAllViews(R.id.widget_root)
 
             val habits = repo.habits(false)
             val habit = habits.firstOrNull { it.id == WidgetConfig.getHabitId(context, widgetId) } ?: habits.firstOrNull()
             if (habit == null) {
-                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, context.getString(R.string.widget_add_habit_hint), 11f, Color.GRAY))
+                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, context.getString(R.string.widget_add_habit_hint), 11f, WidgetStyle.argb(p.widgetMuted)))
             } else {
-                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, (habit.icon ?: "") + habit.name + " · 近5周", 12f, Color.DKGRAY))
+                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, (habit.icon ?: "") + habit.name + " · 近一个月", 12f, WidgetStyle.argb(p.widgetText)))
                 val todayStart = WeekUtils.dates(LocalDate.now(), WeekUtils.WEEK_START).first()
                 val checks = repo.checks(habit.id).associateBy { it.date }
                 val weeks = (4 downTo 0) // 4 周前 → 本周
-                val today = LocalDate.now().toString()
                 weeks.forEach { offset ->
                     val row = RemoteViews(pkg, R.layout.widget_row)
                     val first = todayStart.minusWeeks(offset.toLong())
                     (0..6).forEach { d ->
                         val date = first.plusDays(d.toLong())
                         val count = checks[date.toString()]?.count ?: 0
-                        val cell = WeekWidgetProvider.textRv(pkg, "", 6f, Color.TRANSPARENT)
-                        val base = if (count > 0) {
-                            val alpha = CheckLogic.cellAlpha(count, habit.dailyTarget)
-                            WeekWidgetProvider.tint(habit.color, (alpha * 4).toInt().coerceAtLeast(1), 4)
-                        } else if (date.toString() == today) Color.parseColor("#DDDDDD") else Color.parseColor("#F0F0F0")
-                        cell.setInt(R.id.text, "setBackgroundColor", base)
-                        cell.setInt(R.id.text, "setMinimumWidth", 26)
-                        cell.setInt(R.id.text, "setMinimumHeight", 26)
+                        val level = if (count <= 0) 0 else {
+                            val ratio = count.toFloat() / maxOf(1, habit.dailyTarget)
+                            when { ratio >= 1.5f -> 4; ratio >= 1f -> 3; ratio >= 0.5f -> 2; else -> 1 }
+                        }
+                        val cell = WidgetStyle.newCell(pkg)
+                        if (level == 0) {
+                            // 未完成：小圆角空心/淡块
+                            WidgetStyle.styleCell(cell, false, "",
+                                WidgetStyle.argb(p.widgetEmpty), WidgetStyle.argb(p.widgetEmpty))
+                        } else {
+                            // 完成：圆角实心，按等级用主色/次色
+                            val color = if (level >= 3) WidgetStyle.argb(p.widgetDone) else WidgetStyle.argb(p.widgetDoneAlt)
+                            WidgetStyle.styleCell(cell, true, "", color, WidgetStyle.argb(p.widgetCheck))
+                        }
+                        cell.setInt(R.id.text, "setMinimumWidth", 60)
+                        cell.setInt(R.id.text, "setMinimumHeight", 60)
                         row.addView(R.id.row, cell)
                     }
                     rv.addView(R.id.widget_root, row)

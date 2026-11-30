@@ -71,8 +71,9 @@ class LocalizationTest {
         val theme = File(moduleRoot, "src/main/java/com/xm/habit/ui/Theme.kt").readText()
         assertFalse("Palette 不应有 pro 字段", theme.contains("val pro"))
         assertFalse("主题不应有 Pro 限制", theme.contains("pro ="))
-        // 9 套主题
-        assertEquals(9, Regex("Palette\\(\"").findAll(theme).count())
+        // 4 套主题（原版深墨/暖白/自然绿/少女粉），多行格式用 name = 计数
+        val paletteBlock = theme.substringAfter("val PALETTES = listOf(").substringBefore("\nfun palette")
+        assertEquals(4, Regex("name = \"").findAll(paletteBlock).count())
     }
 
     @Test

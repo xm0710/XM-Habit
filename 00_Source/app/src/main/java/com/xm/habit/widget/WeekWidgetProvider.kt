@@ -22,7 +22,9 @@ class WeekWidgetProvider : AppWidgetProvider() {
     companion object {
         fun build(context: Context, repo: Repository): RemoteViews {
             val pkg = context.packageName
+            val p = WidgetStyle.currentPalette(repo)
             val rv = RemoteViews(pkg, R.layout.widget_week)
+            rv.setInt(R.id.widget_root, "setBackgroundColor", WidgetStyle.argb(p.widgetBg))
             rv.removeAllViews(R.id.widget_root)
             val start = WeekUtils.weekStart(repo.prefs.weekStart)
             val dates = WeekUtils.dates(LocalDate.now(), start)
@@ -32,27 +34,41 @@ class WeekWidgetProvider : AppWidgetProvider() {
             val today = LocalDate.now().toString()
             val habits = repo.habits(false).take(5)
 
-            rv.addView(R.id.widget_root, textRv(pkg, "XM Habit · ${dates.first().monthValue}/${dates.first().dayOfMonth}", 13f, Color.DKGRAY))
-            if (habits.isEmpty()) {
-                rv.addView(R.id.widget_root, textRv(pkg, context.getString(R.string.widget_add_habit_hint), 11f, Color.GRAY))
+            // 顶部：标题 + 进度点（原版风格）
+            rv.addView(R.id.widget_root, textRv(pkg, "XM Habit · ${dates.first().monthValue}/${dates.first().dayOfMonth}", 12f, WidgetStyle.argb(p.widgetText)))
+            val doneDots = habits.count { h -> dates.any { d -> (checks[h.id to d.toString()]?.count ?: 0) > 0 } }
+            val dotsRow = RemoteViews(pkg, R.layout.widget_row)
+            repeat(7) { i ->
+                val dot = textRv(pkg, "●", 9f,
+                    if (i < doneDots) WidgetStyle.argb(p.primary) else WidgetStyle.argb(p.widgetMuted))
+                dotsRow.addView(R.id.row, dot)
             }
-            habits.forEach { habit ->
+            rv.addView(R.id.widget_root, dotsRow)
+
+            if (habits.isEmpty()) {
+                rv.addView(R.id.widget_root, textRv(pkg, context.getString(R.string.widget_add_habit_hint), 11f, WidgetStyle.argb(p.widgetMuted)))
+            }
+            habits.forEachIndexed { index, habit ->
                 val row = RemoteViews(pkg, R.layout.widget_row)
-                row.addView(R.id.row, textRv(pkg, (habit.icon ?: "") + habit.name.take(9), 10f, Color.DKGRAY))
+                row.addView(R.id.row, textRv(pkg, (habit.icon ?: "") + habit.name.take(9), 10f, WidgetStyle.argb(p.widgetText)))
                 dates.forEach { date ->
                     val key = habit.id to date.toString()
                     val count = checks[key]?.count ?: 0
                     val skipped = key in skips
                     val isToday = date.toString() == today
+                    val done = count > 0 && !skipped
                     val label = when {
                         skipped -> "–"
-                        count > 0 && repo.prefs.showCountOnWidget && habit.dailyTarget > 1 -> count.toString()
-                        count > 0 -> "✓"
-                        else -> "·"
+                        done && repo.prefs.showCountOnWidget && habit.dailyTarget > 1 -> count.toString()
+                        done -> "✓"
+                        else -> ""
                     }
-                    val cell = textRv(pkg, label, 10f, if (count > 0 || skipped) Color.WHITE else Color.DKGRAY)
-                    val base = if (skipped) Color.GRAY else if (count > 0) tint(habit.color, count, habit.dailyTarget) else Color.parseColor("#E8E8E8")
-                    cell.setInt(R.id.text, "setBackgroundColor", if (isToday && count == 0 && !skipped) tint(habit.color, 1, 3) else base)
+                    // 原版：完成=圆角实心（绿/蓝交替），未完成=空心描边；今日空心用主色描边
+                    val fill = if (index % 2 == 0) WidgetStyle.argb(p.widgetDone) else WidgetStyle.argb(p.widgetDoneAlt)
+                    val outline = if (isToday) WidgetStyle.argb(p.primary) else WidgetStyle.argb(p.widgetEmpty)
+                    val cell = WidgetStyle.newCell(pkg)
+                    WidgetStyle.styleCell(cell, done, label, if (done) fill else outline,
+                        if (done) WidgetStyle.argb(p.widgetCheck) else WidgetStyle.argb(p.widgetText))
                     row.addView(R.id.row, cell)
                 }
                 rv.addView(R.id.widget_root, row)

@@ -32,7 +32,9 @@ class HabitWidgetProvider : AppWidgetProvider() {
     companion object {
         fun build(context: Context, repo: Repository, widgetId: Int): RemoteViews {
             val pkg = context.packageName
+            val p = WidgetStyle.currentPalette(repo)
             val rv = RemoteViews(pkg, R.layout.widget_habit)
+            rv.setInt(R.id.widget_root, "setBackgroundColor", WidgetStyle.argb(p.widgetBg))
             rv.removeAllViews(R.id.widget_root)
 
             val habits = repo.habits(false)
@@ -40,28 +42,40 @@ class HabitWidgetProvider : AppWidgetProvider() {
             val habit = habits.firstOrNull { it.id == habitId } ?: habits.firstOrNull()
 
             if (habit == null) {
-                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, context.getString(R.string.widget_add_habit_hint), 11f, Color.GRAY))
+                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, context.getString(R.string.widget_add_habit_hint), 11f, WidgetStyle.argb(p.widgetMuted)))
             } else {
-                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, (habit.icon ?: "") + habit.name, 12f, Color.DKGRAY))
+                // 顶部：习惯名 + 7 点进度
+                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, (habit.icon ?: "") + habit.name, 12f, WidgetStyle.argb(p.widgetText)))
                 val dates = WeekUtils.dates(LocalDate.now(), WeekUtils.WEEK_START)
                 val checks = repo.checks(from = dates.first().toString(), to = dates.last().toString())
                     .associateBy { it.habitId to it.date }
                 val skips = repo.skips().map { it.habitId to it.date }.toSet()
+                val today = LocalDate.now().toString()
+                val doneDays = dates.count { d -> (checks[habit.id to d.toString()]?.count ?: 0) > 0 }
+                val dotsRow = RemoteViews(pkg, R.layout.widget_row)
+                repeat(7) { i ->
+                    dotsRow.addView(R.id.row, WeekWidgetProvider.textRv(pkg, "●", 8f,
+                        if (i < doneDays) WidgetStyle.argb(p.primary) else WidgetStyle.argb(p.widgetMuted)))
+                }
+                rv.addView(R.id.widget_root, dotsRow)
+
                 val row = RemoteViews(pkg, R.layout.widget_row)
                 dates.forEach { date ->
                     val key = habit.id to date.toString()
                     val count = checks[key]?.count ?: 0
                     val skipped = key in skips
+                    val done = count > 0 && !skipped
                     val label = when {
                         skipped -> "–"
-                        count > 0 && repo.prefs.showCountOnWidget && habit.dailyTarget > 1 -> count.toString()
-                        count > 0 -> "✓"
-                        else -> WeekUtils.labels().getOrNull(dates.indexOf(date))?.take(1) ?: "·"
+                        done && repo.prefs.showCountOnWidget && habit.dailyTarget > 1 -> count.toString()
+                        done -> "✓"
+                        else -> ""
                     }
-                    val cell = WeekWidgetProvider.textRv(pkg, label, 9f, if (count > 0 || skipped) Color.WHITE else Color.DKGRAY)
-                    val alpha = if (count > 0) CheckLogic.cellAlpha(count, habit.dailyTarget) else 1f
-                    val base = WeekWidgetProvider.tint(habit.color, (alpha * 4).toInt().coerceAtLeast(1), 4)
-                    cell.setInt(R.id.text, "setBackgroundColor", if (skipped) Color.GRAY else if (count > 0) base else Color.parseColor("#E8E8E8"))
+                    val outline = if (date.toString() == today) WidgetStyle.argb(p.primary) else WidgetStyle.argb(p.widgetEmpty)
+                    val cell = WidgetStyle.newCell(pkg)
+                    WidgetStyle.styleCell(cell, done, label,
+                        if (done) WidgetStyle.argb(p.widgetDone) else outline,
+                        WidgetStyle.argb(p.widgetCheck))
                     row.addView(R.id.row, cell)
                 }
                 rv.addView(R.id.widget_root, row)

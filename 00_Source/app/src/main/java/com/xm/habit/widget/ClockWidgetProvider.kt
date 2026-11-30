@@ -28,13 +28,15 @@ class ClockWidgetProvider : AppWidgetProvider() {
 
         fun build(context: Context, repo: Repository, widgetId: Int): RemoteViews {
             val pkg = context.packageName
+            val p = WidgetStyle.currentPalette(repo)
             val rv = RemoteViews(pkg, R.layout.widget_clock)
+            rv.setInt(R.id.widget_root, "setBackgroundColor", WidgetStyle.argb(p.widgetBg))
             rv.removeAllViews(R.id.widget_root)
 
             val face = WidgetConfig.getClockFace(context, widgetId)
             val time = LocalTime.now().format(TIME_FMT)
             val clockText = "${FACES[face]}  $time"
-            val clockView = WeekWidgetProvider.textRv(pkg, clockText, 26f, Color.DKGRAY)
+            val clockView = WeekWidgetProvider.textRv(pkg, clockText, 26f, WidgetStyle.argb(p.widgetText))
             // 只给时钟那一行绑定切换表盘点击，避免影响下方习惯行（所有子视图都叫 R.id.text）
             val faceIntent = Intent(context, ClockWidgetProvider::class.java).apply {
                 action = ACTION_CYCLE_FACE
@@ -54,12 +56,16 @@ class ClockWidgetProvider : AppWidgetProvider() {
                 .filter { (checks[it.id]?.count ?: 0) == 0 }.take(3)
 
             if (habits.isEmpty()) {
-                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, context.getString(R.string.all_done_today), 11f, Color.GRAY))
+                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, context.getString(R.string.all_done_today), 11f, WidgetStyle.argb(p.widgetMuted)))
             }
             habits.forEach { h ->
                 val row = RemoteViews(pkg, R.layout.widget_row)
-                val label = WeekWidgetProvider.textRv(pkg, "${h.icon ?: "○"} ${h.name.take(12)}", 10f, Color.DKGRAY)
+                val label = WeekWidgetProvider.textRv(pkg, "${h.icon ?: "○"} ${h.name.take(12)}", 10f, WidgetStyle.argb(p.widgetText))
                 row.addView(R.id.row, label)
+                // 右侧：主色空心圆角方块（原版 Today 未完成样式）
+                val box = WidgetStyle.newCell(pkg)
+                WidgetStyle.styleCell(box, false, "", WidgetStyle.argb(p.primary), WidgetStyle.argb(p.primary))
+                box.setInt(R.id.text, "setMinimumWidth", 84)
                 // 点击该行直接打卡
                 val checkIntent = Intent(context, CheckInReceiver::class.java).apply {
                     action = CheckInReceiver.ACTION_CHECK_IN
@@ -70,6 +76,8 @@ class ClockWidgetProvider : AppWidgetProvider() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
                 label.setOnClickPendingIntent(R.id.text, checkPi)
+                box.setOnClickPendingIntent(R.id.text, checkPi)
+                row.addView(R.id.row, box)
                 rv.addView(R.id.widget_root, row)
             }
 
