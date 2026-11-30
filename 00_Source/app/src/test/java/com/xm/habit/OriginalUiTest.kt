@@ -1,0 +1,84 @@
+package com.xm.habit
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * 原版 UI 还原测试：字体资产与配色 token 均来自 SevenGrid 1.5.5 安装包提取。
+ */
+class OriginalUiTest {
+
+    private val moduleRoot: File
+        get() {
+            var dir: File = File(System.getProperty("user.dir") ?: ".")
+            for (i in 0 until 4) {
+                if (File(dir, "build.gradle.kts").exists() && File(dir, "src/main").exists()) return dir
+                dir = dir.parentFile ?: break
+            }
+            return dir
+        }
+
+    private fun res(path: String) = File(moduleRoot, "src/main/res/$path").readText()
+    private fun src(path: String) = File(moduleRoot, "src/main/java/com/xm/habit/$path").readText()
+
+    @Test
+    fun `original fonts are imported`() {
+        val fontDir = File(moduleRoot, "src/main/res/font")
+        assertTrue("Inter 正文TTF应存在", File(fontDir, "inter_medium.ttf").exists())
+        assertTrue("JetBrainsMono 数字TTF应存在", File(fontDir, "jetbrains_mono_regular.ttf").exists())
+        assertTrue("Inter 字体约 335KB", File(fontDir, "inter_medium.ttf").length() > 300_000)
+        assertTrue("Mono 字体约 113KB", File(fontDir, "jetbrains_mono_regular.ttf").length() > 100_000)
+    }
+
+    @Test
+    fun `theme uses original fonts and typography`() {
+        val theme = src("ui/Theme.kt")
+        assertTrue("Inter 字体族", theme.contains("R.font.inter_medium"))
+        assertTrue("JetBrainsMono 字体族", theme.contains("R.font.jetbrains_mono_regular"))
+        assertTrue("正文用 Inter", theme.contains("InterFamily"))
+        assertTrue("数字等宽样式", theme.contains("digitStyle"))
+        assertTrue("全局应用 Typography", theme.contains("typography = AppTypography"))
+    }
+
+    @Test
+    fun `theme uses original color palette from app config`() {
+        val theme = src("ui/Theme.kt")
+        assertTrue("原版主色 #1DC7B7", theme.contains("0xFF1DC7B7"))
+        assertTrue("原版暖白背景 #FBFAF7", theme.contains("0xFFFBFAF7"))
+        assertTrue("原版深色底 #0A0F12", theme.contains("0xFF0A0F12"))
+        assertTrue("原深色面板 #11181D", theme.contains("0xFF11181D"))
+        assertTrue("原深色 variant #1A2228", theme.contains("0xFF1A2228"))
+    }
+
+    @Test
+    fun `config source confirms palette origin`() {
+        val config = File(moduleRoot, "../../01_Analysis/app_config_pretty.json").readText()
+        assertTrue("原包配置确认暖白背景", config.contains("#FBFAF7"))
+        assertTrue("原包配置确认深色背景", config.contains("#0A0F12"))
+        assertTrue("原包配置确认青绿主色", config.contains("#1DC7B7"))
+        assertTrue("原包配置确认字体", config.contains("Inter-Medium.ttf"))
+    }
+
+    @Test
+    fun `nine themes remain and no pro restriction`() {
+        val theme = src("ui/Theme.kt")
+        val count = Regex("Palette\\(\"").findAll(theme).count()
+        assertTrue("9 套主题", count == 9)
+        assertFalse("无 Pro 限制", theme.contains("pro ="))
+    }
+
+    @Test
+    fun `digit font applied to grid cells`() {
+        val home = src("ui/HomeScreen.kt")
+        assertTrue("格子数字用等宽字体", home.contains("style = MaterialTheme.digitStyle"))
+    }
+
+    @Test
+    fun `version bumped to v1_12_0`() {
+        val gradle = File(moduleRoot, "build.gradle.kts").readText()
+        assertTrue(gradle.contains("versionCode = 5"))
+        assertTrue(gradle.contains("versionName = \"1.12.0\""))
+    }
+}

@@ -198,7 +198,7 @@ private fun CheckCell(
         Text(
             label,
             color = if (count > 0 && !skipped) Color.White else MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.bodyMedium
+            style = MaterialTheme.digitStyle
         )
         if (hasNote && count == 0 && !skipped) {
             Box(
@@ -234,7 +234,7 @@ fun QuickEditDialog(repo: Repository, habit: Habit, date: String, onDismiss: () 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.count), modifier = Modifier.weight(1f))
                     IconButton(onClick = { count = maxOf(0, count - 1) }) { Text("−") }
-                    Text(count.toString())
+                    Text(count.toString(), style = MaterialTheme.digitStyle)
                     IconButton(onClick = { count += 1 }) { Text("+") }
                 }
                 if (habit.measureUnit != null || habit.trackDuration) {
