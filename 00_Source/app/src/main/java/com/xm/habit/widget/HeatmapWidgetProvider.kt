@@ -63,32 +63,18 @@ class HeatmapWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            val switchIntent = Intent(context, HeatmapWidgetProvider::class.java).apply {
-                action = HabitWidgetProvider.ACTION_SWITCH_HABIT
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+            // 点击组件：给该习惯今日打卡一次，并打开 App
+            val checkIntent = Intent(context, CheckInReceiver::class.java).apply {
+                action = CheckInReceiver.ACTION_CHECK_IN
+                putExtra(CheckInReceiver.EXTRA_HABIT_ID, habit?.id)
+                putExtra(CheckInReceiver.EXTRA_OPEN_APP, true)
             }
-            val switchPi = PendingIntent.getBroadcast(
-                context, widgetId * 10 + 2, switchIntent,
+            val checkPi = PendingIntent.getBroadcast(
+                context, widgetId * 10 + 2, checkIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            rv.setOnClickPendingIntent(R.id.widget_root, switchPi)
+            rv.setOnClickPendingIntent(R.id.widget_root, checkPi)
             return rv
         }
-
-        /** 热力图与单习惯组件共用切换 action，但接收方不同——这里复用同一 action 常量，由各自 receiver 处理。 */
-    }
-
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == HabitWidgetProvider.ACTION_SWITCH_HABIT) {
-            val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1)
-            if (widgetId >= 0) {
-                val repo = Repository(context)
-                WidgetConfig.cycleHabit(context, widgetId, repo.habits(false).map { it.id })
-                val manager = AppWidgetManager.getInstance(context)
-                manager.updateAppWidget(widgetId, build(context, repo, widgetId))
-                return
-            }
-        }
-        super.onReceive(context, intent)
     }
 }

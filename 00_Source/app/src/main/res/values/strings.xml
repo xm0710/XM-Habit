@@ -98,7 +98,7 @@
     <string name="mood_recent_weeks">近几周心情</string>
     <string name="stats_empty">添加习惯后查看它的每周历史</string>
     <string name="weekly_total">本周累计 %1$d 次</string>
-    <string name="heatmap_weeks">近 %1$d 周</string>
+    <string name="heatmap_weeks">近一个月</string>
     <string name="heatmap_legend_less">少</string>
     <string name="heatmap_legend_more">多</string>
     <string name="heatmap_cell_desc">%1$s：%2$d 次</string>

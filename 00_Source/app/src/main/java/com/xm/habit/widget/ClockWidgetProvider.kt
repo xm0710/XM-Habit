@@ -35,6 +35,16 @@ class ClockWidgetProvider : AppWidgetProvider() {
             val time = LocalTime.now().format(TIME_FMT)
             val clockText = "${FACES[face]}  $time"
             val clockView = WeekWidgetProvider.textRv(pkg, clockText, 26f, Color.DKGRAY)
+            // 只给时钟那一行绑定切换表盘点击，避免影响下方习惯行（所有子视图都叫 R.id.text）
+            val faceIntent = Intent(context, ClockWidgetProvider::class.java).apply {
+                action = ACTION_CYCLE_FACE
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+            }
+            val facePi = PendingIntent.getBroadcast(
+                context, widgetId * 10 + 3, faceIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            clockView.setOnClickPendingIntent(R.id.text, facePi)
             rv.addView(R.id.widget_root, clockView)
 
             val today = LocalDate.now().toString()
@@ -59,20 +69,9 @@ class ClockWidgetProvider : AppWidgetProvider() {
                     context, (h.id + widgetId).hashCode(), checkIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
-                row.setOnClickPendingIntent(R.id.row, checkPi)
+                label.setOnClickPendingIntent(R.id.text, checkPi)
                 rv.addView(R.id.widget_root, row)
             }
-
-            // 点击时间区：切换表盘样式
-            val faceIntent = Intent(context, ClockWidgetProvider::class.java).apply {
-                action = ACTION_CYCLE_FACE
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-            }
-            val facePi = PendingIntent.getBroadcast(
-                context, widgetId * 10 + 3, faceIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            rv.setOnClickPendingIntent(R.id.text, facePi)
 
             // 整体底部点击打开 App（若未点具体行）
             val openPi = PendingIntent.getActivity(

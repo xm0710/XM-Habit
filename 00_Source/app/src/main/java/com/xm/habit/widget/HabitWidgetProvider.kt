@@ -67,34 +67,18 @@ class HabitWidgetProvider : AppWidgetProvider() {
                 rv.addView(R.id.widget_root, row)
             }
 
-            // 点击组件：循环切换习惯
-            val switchIntent = Intent(context, HabitWidgetProvider::class.java).apply {
-                action = ACTION_SWITCH_HABIT
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+            // 点击组件：给该习惯今日打卡一次，并打开 App（符合直觉的交互）
+            val checkIntent = Intent(context, CheckInReceiver::class.java).apply {
+                action = CheckInReceiver.ACTION_CHECK_IN
+                putExtra(CheckInReceiver.EXTRA_HABIT_ID, habit?.id)
+                putExtra(CheckInReceiver.EXTRA_OPEN_APP, true)
             }
-            val switchPi = PendingIntent.getBroadcast(
-                context, widgetId * 10 + 1, switchIntent,
+            val checkPi = PendingIntent.getBroadcast(
+                context, widgetId * 10 + 1, checkIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            rv.setOnClickPendingIntent(R.id.widget_root, switchPi)
+            rv.setOnClickPendingIntent(R.id.widget_root, checkPi)
             return rv
         }
-
-        const val ACTION_SWITCH_HABIT = "com.xm.habit.widget.HABIT_SWITCH"
-    }
-
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == ACTION_SWITCH_HABIT) {
-            val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1)
-            if (widgetId >= 0) {
-                val repo = Repository(context)
-                val ids = repo.habits(false).map { it.id }
-                WidgetConfig.cycleHabit(context, widgetId, ids)
-                val manager = AppWidgetManager.getInstance(context)
-                manager.updateAppWidget(widgetId, build(context, repo, widgetId))
-                return
-            }
-        }
-        super.onReceive(context, intent)
     }
 }

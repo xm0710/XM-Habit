@@ -30,8 +30,8 @@ class Phase0ConfigTest {
         assertTrue("namespace 保持 com.xm.habit", gradle.contains("namespace = \"com.xm.habit\""))
         // 为覆盖旧版安装，applicationId 改回原版；源码包名不变
         assertTrue("applicationId 应为 app.sevengrid.clone", gradle.contains("applicationId = \"app.sevengrid.clone\""))
-        assertTrue("versionCode 应升级到 2", gradle.contains("versionCode = 2"))
-        assertTrue("versionName 应为 1.1.0", gradle.contains("versionName = \"1.1.0\""))
+        assertTrue("versionCode 应为 3", gradle.contains("versionCode = 3"))
+        assertTrue("versionName 应为 1.2.0", gradle.contains("versionName = \"1.2.0\""))
         assertTrue("release 应使用 debug 签名以覆盖旧包", gradle.contains("signingConfig = signingConfigs.getByName(\"debug\")"))
     }
 

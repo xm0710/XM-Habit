@@ -56,12 +56,12 @@ class WidgetTest {
     }
 
     @Test
-    fun `Habit and Heatmap widgets support habit switching`() {
+    fun `Habit and Heatmap widgets check in on tap`() {
         val habit = src("widget/HabitWidgetProvider.kt")
         val heatmap = src("widget/HeatmapWidgetProvider.kt")
-        assertTrue("单习惯组件应循环切换习惯", habit.contains("cycleHabit"))
-        assertTrue("热力图应循环切换习惯", heatmap.contains("cycleHabit"))
-        assertTrue("应有 WidgetConfig 存储", src("widget/WidgetConfig.kt").contains("cycleHabit"))
+        assertTrue("单习惯组件点击应打卡", habit.contains("CheckInReceiver.ACTION_CHECK_IN"))
+        assertTrue("热力图组件点击应打卡", heatmap.contains("CheckInReceiver.ACTION_CHECK_IN"))
+        assertTrue("打卡后可打开 App", src("widget/CheckInReceiver.kt").contains("EXTRA_OPEN_APP"))
     }
 
     @Test

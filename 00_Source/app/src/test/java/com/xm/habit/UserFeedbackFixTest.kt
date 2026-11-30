@@ -144,9 +144,47 @@ class UserFeedbackFixTest {
     fun `stats screen uses dark heatmap card and is clickable`() {
         val stats = src("ui/StatsScreen.kt")
         assertTrue("深色卡片背景", stats.contains("HEAT_BG"))
-        assertTrue("20 周矩阵", stats.contains("HEAT_WEEKS = 20"))
+        assertTrue("一个月范围（5 周）", stats.contains("HEAT_WEEKS = 5"))
         assertTrue("格子可点击", stats.contains("onCellClick"))
         assertTrue("使用热力图数据", stats.contains("HeatmapData.build"))
         assertFalse("去掉粗糙进度条列表", stats.contains("LinearProgressIndicator"))
+    }
+
+    @Test
+    fun `heatmap selected cell changes color`() {
+        val stats = src("ui/StatsScreen.kt")
+        assertTrue("选中描边", stats.contains("SELECTED_BORDER"))
+        assertTrue("选中态传给热力图", stats.contains("selectedDate = selectedCell?.date"))
+        assertTrue("按日期判断选中", stats.contains("selectedDate == cell.date"))
+        assertTrue("选中态加边框", stats.contains("Modifier.border(2.dp, SELECTED_BORDER"))
+    }
+
+    @Test
+    fun `stats content grouped in one card per habit`() {
+        val stats = src("ui/StatsScreen.kt")
+        assertTrue("习惯内容包进 Card", stats.contains("CardDefaults.cardColors"))
+        assertTrue("卡片内 Column", stats.contains("Column(Modifier.fillMaxWidth().padding(12.dp))"))
+    }
+
+    @Test
+    fun `help tip uses popup so it does not squeeze sibling text`() {
+        val help = src("ui/HelpTip.kt")
+        assertTrue("用 Popup 悬浮", help.contains("Popup("))
+        assertFalse("不应 fillMaxWidth 挤压同行", help.contains("fillMaxWidth"))
+    }
+
+    @Test
+    fun `review tab removed from navigation`() {
+        val main = src("ui/MainActivity.kt")
+        assertFalse("导航不含 review", main.contains("\"review\" to"))
+        assertFalse("路由不含 ReviewScreen", main.contains("ReviewScreen(repo)"))
+    }
+
+    @Test
+    fun `clock widget binds click only to its own text not all text`() {
+        val clock = src("widget/ClockWidgetProvider.kt")
+        assertTrue("时钟单独绑定 facePi", clock.contains("clockView.setOnClickPendingIntent(R.id.text, facePi)"))
+        assertFalse("不应全局绑定 text", clock.contains("rv.setOnClickPendingIntent(R.id.text, facePi)"))
+        assertTrue("习惯行点击打卡", clock.contains("label.setOnClickPendingIntent(R.id.text, checkPi)"))
     }
 }

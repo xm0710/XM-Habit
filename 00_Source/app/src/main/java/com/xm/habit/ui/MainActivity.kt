@@ -60,7 +60,7 @@ fun AppRoot(repo: Repository, deepLink: String?, fileUri: Uri? = null) {
         return
     }
 
-    var tab by remember { mutableStateOf(if (prefs.startTab in listOf("week", "today", "stats", "review", "settings")) prefs.startTab else "week") }
+    var tab by remember { mutableStateOf(if (prefs.startTab in listOf("week", "today", "stats", "settings")) prefs.startTab else "week") }
     var editorId by remember { mutableStateOf<String?>(null) }
     var editorOpen by remember { mutableStateOf(false) }
     var notesOpen by remember { mutableStateOf(false) }
@@ -101,7 +101,6 @@ fun AppRoot(repo: Repository, deepLink: String?, fileUri: Uri? = null) {
                 "week" to ("▦" to R.string.tab_week),
                 "today" to ("☑" to R.string.tab_today),
                 "stats" to ("◔" to R.string.tab_stats),
-                "review" to ("✎" to R.string.tab_review),
                 "settings" to ("⚙" to R.string.tab_settings)
             )
             NavigationBar {
@@ -120,7 +119,6 @@ fun AppRoot(repo: Repository, deepLink: String?, fileUri: Uri? = null) {
             when (tab) {
                 "today" -> TodayScreen(repo, onAddHabit = { editorId = "new"; editorOpen = true })
                 "stats" -> StatsScreen(repo)
-                "review" -> ReviewScreen(repo)
                 "settings" -> SettingsScreen(
                     repo,
                     onEditHabit = { id -> editorId = id ?: "new"; editorOpen = true },
