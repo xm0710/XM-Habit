@@ -124,7 +124,11 @@ fun AppRoot(repo: Repository, deepLink: String?, fileUri: Uri? = null) {
                     onEditHabit = { id -> editorId = id ?: "new"; editorOpen = true },
                     onOpenNotes = { notesOpen = true }
                 )
-                else -> HomeScreen(repo, onAddHabit = { editorId = "new"; editorOpen = true })
+                else -> HomeScreen(
+                    repo,
+                    onAddHabit = { editorId = "new"; editorOpen = true },
+                    onEditHabit = { id -> editorId = id; editorOpen = true }
+                )
             }
         }
     }

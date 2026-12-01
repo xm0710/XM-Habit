@@ -177,4 +177,13 @@
     <string name="update_found">发现新版本 %1$s，可下载安装。</string>
     <string name="update_download">下载并安装</string>
     <string name="update_install_note">下载完成后点击通知安装。Android 安全机制要求手动确认安装。</string>
+    <string name="app_alias_weekly">每周习惯</string>
+    <string name="app_alias_habit">习惯</string>
+    <string name="app_alias_seven">七日</string>
+    <string name="app_alias_en">Habit</string>
+    <string name="app_name_label">应用名称</string>
+    <string name="app_name_hint">选择桌面图标下方显示的名称。切换时桌面图标会短暂消失再出现，属正常现象。</string>
+    <string name="edit_habit_desc">编辑习惯</string>
+    <string name="update_repo_locked">更新源（已锁定）</string>
+    <string name="update_repo_locked_hint">版本由应用内置的发布仓库提供，无需手动填写。</string>
 </resources>

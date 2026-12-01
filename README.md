@@ -101,7 +101,7 @@ Kotlin + Jetpack Compose 原生 Android 应用，包含 5 种桌面小组件、�
 | 日期时间 | `java.time` + core library desugaring（兼容 minSdk 24） |
 | 小组件 | AppWidgetProvider + RemoteViews |
 | 网络 | `HttpURLConnection` + `DownloadManager`（无第三方库） |
-| 测试 | JUnit 4，118 个单元测试 / 13 个测试类 |
+| 测试 | JUnit 4，122 个单元测试 / 14 个测试类 |
 | SDK | compileSdk 35 · targetSdk 35 · minSdk 24（Android 7.0+） |
 
 项目**不引入** OkHttp、Retrofit、Gson、Room、Hilt 等常见依赖——所有能力用平台原生 API 实现，APK 体积约 12MB。
@@ -244,7 +244,7 @@ cd 00_Source
 gradlew.bat :app:testDebugUnitTest
 ```
 
-当前：**118 个测试 / 13 个测试类 / 0 失败 / 0 跳过**。
+当前：**122 个测试 / 14 个测试类 / 0 失败 / 0 跳过**。
 
 测试覆盖范围：
 
@@ -263,6 +263,7 @@ gradlew.bat :app:testDebugUnitTest
 | `OriginalUiTest` | 原包字体/配色溯源验证 |
 | `UpdateTest` / `StyleAndUpdateUiTest` | 版本比对、Release JSON 解析、更新 UI 接线 |
 | `WidgetRedesignTest` | 小组件逐格打卡、圆角位图、尺寸与内容对齐 |
+| `AppSettingsTest` | 习惯快捷编辑入口、更新源锁定、桌面名别名、beta 版本策略 |
 
 测试为**源码级静态验证 + 纯逻辑单元测试**（无 Robolectric / 仪器测试），因此在无模拟器环境也能全量运行。
 
@@ -272,7 +273,7 @@ gradlew.bat :app:testDebugUnitTest
 
 | 版本 | versionCode | 主要变更 |
 |---|---|---|
-| v1.15.0 | 8 | 小组件重做：奶油卡片排版、圆角格子、逐格打卡（不再跳转 App）、尺寸与内容对齐 |
+| v1.15.0 beta 1 | 9 | 小组件重做（圆角格+逐格打卡）；本周页快捷编辑；更新源锁定；桌面名可切换 |
 | v1.14.0 | 7 | 按参考图重做周网格/Today/设置页；修复主题切换无反馈；新增线上更新 |
 | v1.13.0 | 6 | 主题精简为 4 套并新增少女粉；5 种小组件按原版视觉改造并跟随主题 |
 | v1.12.0 | 5 | 导入原包字体（Inter / JetBrains Mono）与原版配色 |

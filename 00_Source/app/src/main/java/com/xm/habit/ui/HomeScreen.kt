@@ -4,6 +4,7 @@ import android.graphics.Color.parseColor
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
@@ -54,7 +57,7 @@ import java.time.LocalDate
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HomeScreen(repo: Repository, onAddHabit: () -> Unit) {
+fun HomeScreen(repo: Repository, onAddHabit: () -> Unit, onEditHabit: (String) -> Unit) {
     val version by repo.version.collectAsState()
     var anchor by remember { mutableStateOf(LocalDate.now()) }
     var quick by remember { mutableStateOf<Pair<Habit, String>?>(null) }
@@ -118,7 +121,7 @@ fun HomeScreen(repo: Repository, onAddHabit: () -> Unit) {
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.habit), modifier = Modifier.width(86.dp), style = MaterialTheme.typography.labelSmall,
+                            Text(stringResource(R.string.habit), modifier = Modifier.width(104.dp), style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                             dates.forEach { date ->
                                 Text(
@@ -133,11 +136,25 @@ fun HomeScreen(repo: Repository, onAddHabit: () -> Unit) {
                         Spacer(Modifier.height(4.dp))
                         habits.forEach { habit ->
                             val doneDays = weekDaysDone(repo, habit, from, to)
+                            val editDesc = stringResource(R.string.edit_habit_desc)
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
-                                Column(Modifier.width(86.dp)) {
-                                    Text((habit.icon ?: "") + " " + habit.name.take(8), style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                                    Text("$doneDays/${habit.weeklyGoal}", style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f))
+                                Row(Modifier.width(104.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text((habit.icon ?: "") + " " + habit.name.take(8), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                        Text("$doneDays/${habit.weeklyGoal}", style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f))
+                                    }
+                                    Box(
+                                        Modifier
+                                            .size(22.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable { onEditHabit(habit.id) }
+                                            .semantics { contentDescription = editDesc },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("⚙", style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
+                                    }
                                 }
                                 dates.forEach { date ->
                                     val key = habit.id to date.toString()

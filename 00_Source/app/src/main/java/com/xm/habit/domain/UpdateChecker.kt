@@ -13,16 +13,38 @@ object UpdateChecker {
         val notes: String
     )
 
-    /** 从 tag 名解析 versionCode，如 v1.14.0 -> 11400；解析失败返回 -1。 */
+    /**
+     * 从 tag / versionName 解析可比较的版本号。
+     *
+     * 版本策略：未敲定正式版前统一走 beta，如 `1.15.0 beta 1`。
+     * 排序规则：同版本号的正式版高于其任意 beta。
+     *   v1.15.0-beta1  -> 1150001
+     *   v1.15.0 beta 2 -> 1150002
+     *   v1.15.0        -> 1150099
+     * 解析失败返回 -1。
+     */
     fun parseVersionCode(tag: String): Int {
-        val digits = tag.trim().trimStart('v', 'V')
-        val parts = digits.split(".").mapNotNull { it.toIntOrNull() }
-        if (parts.isEmpty()) return -1
-        val major = parts.getOrNull(0) ?: 0
-        val minor = parts.getOrNull(1) ?: 0
-        val patch = parts.getOrNull(2) ?: 0
-        return major * 10000 + minor * 100 + patch
+        val clean = tag.trim().trimStart('v', 'V')
+        val m = Regex("""(\d+)(?:\.(\d+))?(?:\.(\d+))?""").find(clean) ?: return -1
+        val major = m.groupValues[1].toIntOrNull() ?: 0
+        val minor = m.groupValues[2].toIntOrNull() ?: 0
+        val patch = m.groupValues[3].toIntOrNull() ?: 0
+        if (major == 0 && minor == 0 && patch == 0) return -1
+
+        val isBeta = clean.contains("beta", ignoreCase = true)
+        val betaNo = if (isBeta) {
+            Regex("""beta[\s._-]*(\d+)""", RegexOption.IGNORE_CASE)
+                .find(clean)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+        } else {
+            -1
+        }
+        val base = major * 10000 + minor * 100 + patch
+        val suffix = if (betaNo < 0) 99 else betaNo.coerceIn(1, 98)
+        return base * 100 + suffix
     }
+
+    /** 内置发布仓库（锁定，用户不可修改）。 */
+    const val REPO = "xm0710/XM-Habit"
 
     /** 是否有新版本。远程 code 大于本地 code 才提示。 */
     fun hasUpdate(remoteCode: Int, localCode: Int): Boolean = remoteCode > localCode && remoteCode > 0

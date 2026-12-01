@@ -18,6 +18,11 @@ class Prefs(context: Context) {
         get() = sp.getString("language", "zh") ?: "zh"
         set(value) = sp.edit().putString("language", value).apply()
 
+    /** 桌面显示名对应的别名序号（见 AppAlias.ENTRIES）。 */
+    var appAlias: Int
+        get() = sp.getInt("appAlias", 0)
+        set(value) = sp.edit().putInt("appAlias", value).apply()
+
     /** 线上更新源：GitHub 仓库 owner/name，为空则不检查。 */
     var updateRepo: String
         get() = sp.getString("update_repo", "") ?: ""

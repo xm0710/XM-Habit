@@ -13,11 +13,15 @@ class UpdateTest {
 
     @Test
     fun `version code parsing from tags`() {
-        assertEquals(11400, UpdateChecker.parseVersionCode("v1.14.0"))
-        assertEquals(11300, UpdateChecker.parseVersionCode("1.13.0"))
-        assertEquals(10200, UpdateChecker.parseVersionCode("v1.2.0"))
-        assertEquals(10101, UpdateChecker.parseVersionCode("V1.1.1"))
+        assertEquals(1140099, UpdateChecker.parseVersionCode("v1.14.0"))
+        assertEquals(1130099, UpdateChecker.parseVersionCode("1.13.0"))
+        assertEquals(1020099, UpdateChecker.parseVersionCode("v1.2.0"))
+        assertEquals(1010199, UpdateChecker.parseVersionCode("V1.1.1"))
         assertEquals(-1, UpdateChecker.parseVersionCode("latest"))
+        // beta 版本策略：beta 序号递增，同版本正式版高于所有 beta
+        assertEquals(1150001, UpdateChecker.parseVersionCode("v1.15.0-beta1"))
+        assertEquals(1150002, UpdateChecker.parseVersionCode("V1.15.0 beta 2"))
+        assertEquals(1150099, UpdateChecker.parseVersionCode("v1.15.0"))
     }
 
     @Test
@@ -34,7 +38,7 @@ class UpdateTest {
         val r = UpdateChecker.parseRelease(json)
         assertNotNull(r)
         assertEquals("v1.14.0", r!!.tagName)
-        assertEquals(11400, r.versionCode)
+        assertEquals(1140099, r.versionCode)
         assertEquals("https://github.com/u/r/releases/download/v1.14.0/app.apk", r.apkUrl)
         assertEquals("修复若干问题", r.notes)
     }

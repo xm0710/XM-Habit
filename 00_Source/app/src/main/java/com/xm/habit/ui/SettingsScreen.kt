@@ -59,6 +59,7 @@ private const val SUB_WIDGETS = "widgets"
 private const val SUB_ABOUT = "about"
 private const val SUB_NOTES = "notes"
 private const val SUB_UPDATE = "update"
+private const val SUB_APPNAME = "appname"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,6 +77,7 @@ fun SettingsScreen(repo: Repository, onEditHabit: (String?) -> Unit, onOpenNotes
         SUB_WIDGETS to R.string.widgets,
         SUB_NOTES to R.string.notes,
         SUB_UPDATE to R.string.check_update,
+        SUB_APPNAME to R.string.app_name_label,
         SUB_ABOUT to R.string.about
     )
 
@@ -104,6 +106,7 @@ fun SettingsScreen(repo: Repository, onEditHabit: (String?) -> Unit, onOpenNotes
                     SUB_DATA -> DataPanel(repo)
                     SUB_WIDGETS -> Widgets(repo)
                     SUB_UPDATE -> UpdatePanel(repo)
+                    SUB_APPNAME -> AppNamePanel(repo)
                     SUB_ABOUT -> About()
                 }
             }
@@ -118,14 +121,14 @@ fun SettingsScreen(repo: Repository, onEditHabit: (String?) -> Unit, onOpenNotes
 
         // 分组卡片：每项左图标 + 标题，右值 + 箭头
         val groups = listOf(
-            listOf(SUB_THEMES, SUB_LANGUAGE, SUB_WEEKSTART, SUB_REMINDERS, SUB_WIDGETS, SUB_NOTES),
+            listOf(SUB_THEMES, SUB_APPNAME, SUB_LANGUAGE, SUB_WEEKSTART, SUB_REMINDERS, SUB_WIDGETS, SUB_NOTES),
             listOf(SUB_HABITS, SUB_DATA, SUB_UPDATE),
             listOf(SUB_ABOUT)
         )
         val icons = mapOf(
             SUB_THEMES to "◐", SUB_LANGUAGE to "文", SUB_WEEKSTART to "▦", SUB_REMINDERS to "♧",
             SUB_WIDGETS to "▥", SUB_NOTES to "✎", SUB_HABITS to "☑", SUB_DATA to "⇅",
-            SUB_UPDATE to "↻", SUB_ABOUT to "♡"
+            SUB_UPDATE to "↻", SUB_APPNAME to "◈", SUB_ABOUT to "♡"
         )
         groups.forEach { group ->
             Card(
@@ -363,7 +366,6 @@ private fun Widgets(repo: Repository) {
 @Composable
 private fun UpdatePanel(repo: Repository) {
     val context = LocalContext.current
-    var repoText by remember { mutableStateOf(repo.prefs.updateRepo) }
     var checking by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     var found by remember { mutableStateOf<com.xm.habit.domain.UpdateChecker.Release?>(null) }
@@ -371,31 +373,43 @@ private fun UpdatePanel(repo: Repository) {
     Text(stringResource(R.string.update_hint), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
     Spacer(Modifier.height(12.dp))
-    OutlinedTextField(
-        value = repoText,
-        onValueChange = { repoText = it },
-        label = { Text(stringResource(R.string.update_repo_label)) },
-        placeholder = { Text("owner/repository") },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth()
+    Text(
+        stringResource(R.string.update_repo_locked),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+    )
+    Spacer(Modifier.height(2.dp))
+    Text(
+        com.xm.habit.domain.UpdateChecker.REPO,
+        style = MaterialTheme.typography.bodyMedium
+    )
+    Spacer(Modifier.height(2.dp))
+    Text(
+        stringResource(R.string.update_repo_locked_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
     )
     Spacer(Modifier.height(8.dp))
     Button(
         onClick = {
-            repo.prefs.updateRepo = repoText
             checking = true
             result = null
             found = null
-            val localCode = context.packageManager.getPackageInfo(context.packageName, 0).let {
-                @Suppress("DEPRECATION") it.versionCode
-            }
-            com.xm.habit.util.UpdateDownloader.check(context, repoText, localCode) { r ->
+            @Suppress("DEPRECATION")
+            val versionName = context.packageManager
+                .getPackageInfo(context.packageName, 0).versionName ?: ""
+            val localCode = com.xm.habit.domain.UpdateChecker.parseVersionCode(versionName)
+            com.xm.habit.util.UpdateDownloader.check(
+                context,
+                com.xm.habit.domain.UpdateChecker.REPO,
+                localCode
+            ) { r ->
                 checking = false
                 found = r
-                result = when {
-                    repoText.isBlank() -> context.getString(R.string.update_not_configured)
-                    r == null -> context.getString(R.string.update_no_new)
-                    else -> context.getString(R.string.update_found, r.tagName)
+                result = if (r == null) {
+                    context.getString(R.string.update_no_new)
+                } else {
+                    context.getString(R.string.update_found, r.tagName)
                 }
             }
         },
@@ -414,6 +428,43 @@ private fun UpdatePanel(repo: Repository) {
     Spacer(Modifier.height(12.dp))
     Text(stringResource(R.string.update_install_note), style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+}
+
+@Composable
+private fun AppNamePanel(repo: Repository) {
+    val context = LocalContext.current
+    Text(
+        stringResource(R.string.app_name_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+    )
+    Spacer(Modifier.height(8.dp))
+    var current by remember { mutableStateOf(repo.prefs.appAlias) }
+    AppAlias.ENTRIES.forEachIndexed { index, entry ->
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable {
+                    repo.prefs.appAlias = index
+                    AppAlias.apply(context, index)
+                    current = index
+                    repo.changed()
+                }
+                .padding(vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                stringResource(entry.labelRes),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (current == index) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface
+            )
+            if (current == index) {
+                Text("✓", color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
 }
 
 @Composable

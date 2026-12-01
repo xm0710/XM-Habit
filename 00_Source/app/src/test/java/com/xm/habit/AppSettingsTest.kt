@@ -1,0 +1,78 @@
+package com.xm.habit
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * 本轮四项需求的行为保护：
+ * 1) 本周页每个习惯都有快捷编辑入口
+ * 2) 更新源锁定，用户不可填写
+ * 3) 桌面应用名可通过预置别名切换
+ * 4) 未定稿版本统一走 beta 命名
+ */
+class AppSettingsTest {
+
+    private val moduleRoot: File
+        get() {
+            var dir: File = File(System.getProperty("user.dir") ?: ".")
+            for (i in 0 until 4) {
+                if (File(dir, "build.gradle.kts").exists() && File(dir, "src/main").exists()) return dir
+                dir = dir.parentFile ?: break
+            }
+            return dir
+        }
+
+    private fun src(path: String) = File(moduleRoot, "src/main/java/com/xm/habit/$path").readText()
+    private fun manifest() = File(moduleRoot, "src/main/AndroidManifest.xml").readText()
+    private fun gradle() = File(moduleRoot, "build.gradle.kts").readText()
+
+    @Test
+    fun `home screen offers a per habit edit entry`() {
+        val home = src("ui/HomeScreen.kt")
+        assertTrue("点击编辑图标回调该习惯", home.contains("onEditHabit(habit.id)"))
+        assertTrue("有编辑入口文案", home.contains("R.string.edit_habit_desc"))
+        assertTrue("入口紧跟位置：名称列宽度调整", home.contains("width(104.dp)"))
+        assertTrue("MainActivity 接上编辑路由", src("ui/MainActivity.kt").contains("onEditHabit = { id ->"))
+    }
+
+    @Test
+    fun `update repository is locked`() {
+        val checker = src("domain/UpdateChecker.kt")
+        val settings = src("ui/SettingsScreen.kt")
+        assertTrue("内置仓库常量", checker.contains("const val REPO = \"xm0710/XM-Habit\""))
+        assertTrue("检查更新使用内置仓库", settings.contains("UpdateChecker.REPO"))
+        assertFalse("不再有可编辑输入框状态", settings.contains("repoText"))
+        assertFalse("不再写回用户填写的地址", settings.contains("repo.prefs.updateRepo ="))
+        assertTrue("展示锁定说明", settings.contains("R.string.update_repo_locked"))
+    }
+
+    @Test
+    fun `desktop name switches through prebuilt aliases`() {
+        val m = manifest()
+        assertEquals("应有 5 个桌面别名", 5, Regex("<activity-alias").findAll(m).count())
+        listOf("AliasDefault", "AliasWeekly", "AliasHabit", "AliasSeven", "AliasHabitEn").forEach {
+            assertTrue("缺少别名 $it", m.contains("com.xm.habit.$it"))
+        }
+        assertTrue("默认别名启用", m.contains("android:enabled=\"true\""))
+        assertTrue("其余别名默认关闭", Regex("android:enabled=\"false\"").findAll(m).count() >= 4)
+
+        val alias = src("ui/AppAlias.kt")
+        assertTrue("切换时启用目标", alias.contains("COMPONENT_ENABLED_STATE_ENABLED"))
+        assertTrue("切换时禁用其余", alias.contains("COMPONENT_ENABLED_STATE_DISABLED"))
+        assertTrue("不重启进程", alias.contains("DONT_KILL_APP"))
+        assertTrue("持久化选择", src("data/Prefs.kt").contains("appAlias"))
+        assertTrue("设置页入口", src("ui/SettingsScreen.kt").contains("AppNamePanel"))
+    }
+
+    @Test
+    fun `unreleased builds use beta naming`() {
+        val g = gradle()
+        assertTrue("当前为 beta 版本", g.contains("versionName = \"1.15.0 beta 1\""))
+        // 正式版必须排在同版本 beta 之后
+        assertEquals(1150001, com.xm.habit.domain.UpdateChecker.parseVersionCode("v1.15.0-beta1"))
+        assertEquals(1150099, com.xm.habit.domain.UpdateChecker.parseVersionCode("v1.15.0"))
+    }
+}
