@@ -71,6 +71,14 @@ fun HomeScreen(repo: Repository, onAddHabit: () -> Unit, onEditHabit: (String) -
     val skips = repo.skips().map { it.habitId to it.date }.toSet()
     val noteDays = repo.notes().map { it.habitId to it.date }.toSet()
     val today = LocalDate.now().toString()
+    val isThisWeek = WeekUtils.dates(LocalDate.now(), start).first() == dates.first()
+    val reached = habits.count { h -> weekDaysDone(repo, h, from, to) >= h.weeklyGoal }
+    val daysWithCheck = dates.count { d ->
+        habits.any { h -> (checks[h.id to d.toString()]?.count ?: 0) > 0 }
+    }
+    val weekTotalCount = habits.sumOf { h ->
+        dates.sumOf { d -> checks[h.id to d.toString()]?.count ?: 0 }
+    }
 
     Column(
         Modifier
@@ -78,38 +86,33 @@ fun HomeScreen(repo: Repository, onAddHabit: () -> Unit, onEditHabit: (String) -
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        // 顶部：7 个青绿圆点（原版页面指示器风格）
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(7) { i ->
-                Box(
-                    Modifier
-                        .size(9.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            if (i == dates.indexOfFirst { it.toString() == today }.coerceAtLeast(0))
-                                MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-                        )
-                )
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-
-        // 周范围标题 + 翻周
+        // 周范围标题 + 翻周（去掉含义隐晦的 7 个圆点，改由下方进度卡显式表达）
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             IconButton(onClick = { anchor = anchor.minusWeeks(1) }) { Text("‹") }
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    "This week · ${dates.first().monthValue}/${dates.first().dayOfMonth} – ${dates.last().monthValue}/${dates.last().dayOfMonth}",
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
+                    "${dates.first().monthValue}/${dates.first().dayOfMonth} – ${dates.last().monthValue}/${dates.last().dayOfMonth}",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    stringResource(if (isThisWeek) R.string.week_current_label else R.string.week_history_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
                 )
             }
             IconButton(onClick = { anchor = LocalDate.now() }) { Text("•") }
             IconButton(onClick = { anchor = anchor.plusWeeks(1) }) { Text("›") }
         }
         Spacer(Modifier.height(10.dp))
+
+        // 本周进度：数字 + 进度条，一眼能读懂
+        WeekProgressCard(
+            reached = reached,
+            habitCount = habits.size,
+            daysWithCheck = daysWithCheck,
+            totalCount = weekTotalCount
+        )
+        Spacer(Modifier.height(12.dp))
 
         // 周网格卡片：浅灰底 + 圆角（参考图风格）
         Card(
@@ -186,33 +189,57 @@ fun HomeScreen(repo: Repository, onAddHabit: () -> Unit, onEditHabit: (String) -
         }
 
         Spacer(Modifier.height(12.dp))
-        // 周复盘入口（参考图的 "How was your week?" 按钮）
-        Card(
-            Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-        ) {
-            Text(
-                stringResource(R.string.review_week_hint),
-                modifier = Modifier.fillMaxWidth().padding(14.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
         Button(onClick = onAddHabit, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_habit)) }
         Spacer(Modifier.height(8.dp))
-        val reached = habits.count { h -> weekDaysDone(repo, h, from, to) >= h.weeklyGoal }
-        Text(
-            stringResource(R.string.week_progress, reached, habits.size),
-            style = MaterialTheme.typography.bodySmall
-        )
         Text(stringResource(R.string.version_marker, version), style = MaterialTheme.typography.labelSmall)
     }
 
     quick?.let { (habit, date) ->
         QuickEditDialog(repo, habit, date, onDismiss = { quick = null })
+    }
+}
+
+/** 本周进度卡：达标习惯数 + 达标比例进度条 + 打卡天数与总次数。 */
+@Composable
+private fun WeekProgressCard(reached: Int, habitCount: Int, daysWithCheck: Int, totalCount: Int) {
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.week_overview_title), style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    stringResource(R.string.week_habits_met, reached, habitCount),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(if (habitCount == 0) 0f else (reached.toFloat() / habitCount).coerceIn(0f, 1f))
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.week_days_checked, daysWithCheck, totalCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+            )
+        }
     }
 }
 

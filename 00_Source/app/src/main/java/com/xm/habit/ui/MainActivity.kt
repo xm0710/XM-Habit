@@ -43,7 +43,7 @@ class MainActivity : AppCompatActivity() {
         val deepLink = intent.data?.toString()
         val fileUri: Uri? = if (intent.data?.scheme == "content") intent.data else null
         setContent {
-            XMHabitTheme(repo.prefs) {
+            XMHabitTheme(repo) {
                 AppRoot(repo = repo, deepLink = if (fileUri != null) null else deepLink, fileUri = fileUri)
             }
         }

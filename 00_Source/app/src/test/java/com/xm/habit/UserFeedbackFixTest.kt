@@ -162,8 +162,10 @@ class UserFeedbackFixTest {
     @Test
     fun `stats content grouped in one card per habit`() {
         val stats = src("ui/StatsScreen.kt")
-        assertTrue("习惯内容包进 Card", stats.contains("CardDefaults.cardColors"))
-        assertTrue("卡片内 Column", stats.contains("Column(Modifier.fillMaxWidth().padding(12.dp))"))
+        assertTrue("每个习惯一张卡", stats.contains("HabitBankCard("))
+        assertTrue("卡片渐变底", stats.contains("Brush.linearGradient"))
+        assertTrue("左侧箭头进详情", stats.contains("R.string.stats_open_detail"))
+        assertTrue("热力图仍在详情内", stats.contains("HeatmapCard(cells = cells"))
     }
 
     @Test

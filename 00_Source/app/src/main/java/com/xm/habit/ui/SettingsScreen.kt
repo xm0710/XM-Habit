@@ -186,9 +186,8 @@ private fun ManageHabits(repo: Repository, onEditHabit: (String?) -> Unit) {
 
 @Composable
 private fun Themes(repo: Repository) {
-    // 订阅 version 才能在选择后重组（repo.changed() 更新的是 version StateFlow）
-    val version by repo.version.collectAsState()
-    val current = repo.prefs.theme
+    // 读取订阅后的主题名：切换后本列表与全局配色都会立即重组
+    val current = currentThemeName(repo)
     PALETTES.forEach { p ->
         val selected = current == p.name
         Row(

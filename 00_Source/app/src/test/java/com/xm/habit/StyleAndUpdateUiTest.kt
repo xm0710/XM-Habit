@@ -22,22 +22,27 @@ class StyleAndUpdateUiTest {
     private fun res(path: String) = File(moduleRoot, "src/main/res/$path").readText()
 
     @Test
-    fun `home screen uses reference style`() {
+    fun `home screen shows explicit week progress instead of dots`() {
         val home = src("ui/HomeScreen.kt")
-        assertTrue("顶部圆点", home.contains("repeat(7)") && home.contains("size(9.dp)"))
+        assertTrue("显式进度卡", home.contains("WeekProgressCard("))
+        assertTrue("达标习惯数文案", home.contains("R.string.week_habits_met"))
+        assertTrue("打卡天数与次数文案", home.contains("R.string.week_days_checked"))
         assertTrue("周网格卡片", home.contains("RoundedCornerShape(16.dp)"))
-        assertTrue("本周进度 0/5", home.contains("doneDays/") && home.contains("weeklyGoal"))
         assertTrue("圆角格子", home.contains("RoundedCornerShape(10.dp)"))
-        assertTrue("参考图复盘入口", home.contains("review_week_hint"))
+        assertTrue("每个习惯本周进度", home.contains("doneDays/") && home.contains("weeklyGoal"))
+        assertFalse("隐晦的 7 个圆点已移除", home.contains("repeat(7)"))
+        assertFalse("复盘入口已移除", home.contains("review_week_hint"))
     }
 
     @Test
-    fun `today screen uses reference style`() {
+    fun `today screen shows synced week strip and slide to confirm`() {
         val today = src("ui/TodayScreen.kt")
-        assertTrue("顶部圆点", today.contains("repeat(7)"))
+        assertTrue("日期条与本周页同源", today.contains("WeekUtils.dates(todayDate, WeekUtils.WEEK_START)"))
+        assertTrue("日期条组件", today.contains("WeekDayStrip("))
+        assertTrue("滑动验证式打卡", today.contains("SlideToConfirm("))
+        assertTrue("横向拖动手势", today.contains("detectHorizontalDragGestures"))
         assertTrue("卡片包裹", today.contains("RoundedCornerShape(16.dp)"))
-        assertTrue("右侧圆角空心方块", today.contains("border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))"))
-        assertTrue("进度显示", today.contains("dailyTarget"))
+        assertFalse("不再写死第 7 个点为今天", today.contains("if (i == 6)"))
     }
 
     @Test
@@ -50,13 +55,20 @@ class StyleAndUpdateUiTest {
     }
 
     @Test
-    fun `theme switching has visible feedback`() {
+    fun `theme switching has visible feedback and applies immediately`() {
         val settings = src("ui/SettingsScreen.kt")
-        assertTrue("订阅version触发重组", settings.contains("val version by repo.version.collectAsState()"))
+        assertTrue("主题页读取订阅后的主题名", settings.contains("val current = currentThemeName(repo)"))
         assertTrue("选中高亮背景", settings.contains("primary.copy(alpha = 0.12f)"))
         assertTrue("选中边框", settings.contains("border(2.dp, MaterialTheme.colorScheme.primary"))
         assertTrue("选中勾", settings.contains("Text(\"✓\", color = MaterialTheme.colorScheme.primary"))
         assertTrue("生效提示", res("values/strings.xml").contains("theme_applied_hint"))
+
+        // 根因回归：主题包装必须真的读取订阅值，否则改主题不重组、要重启才生效
+        val theme = src("ui/Theme.kt")
+        assertTrue("主题名订阅版本", theme.contains("fun currentThemeName(repo: Repository)"))
+        assertTrue("版本被实际读取", theme.contains("remember(version) { repo.prefs.theme }"))
+        assertTrue("XMHabitTheme 使用订阅值", theme.contains("palette(currentThemeName(repo))"))
+        assertFalse("不再直接读未订阅的 prefs.theme", theme.contains("palette(prefs.theme)"))
     }
 
     @Test

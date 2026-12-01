@@ -186,4 +186,34 @@
     <string name="edit_habit_desc">编辑习惯</string>
     <string name="update_repo_locked">更新源（已锁定）</string>
     <string name="update_repo_locked_hint">版本由应用内置的发布仓库提供，无需手动填写。</string>
+
+    <!-- 本周页：显式周进度（替换原先含义隐晦的 7 个圆点） -->
+    <string name="week_overview_title">本周进度</string>
+    <string name="week_habits_met">%1$d/%2$d 个习惯达标</string>
+    <string name="week_days_checked">%1$d/7 天有打卡 · 共 %2$d 次</string>
+    <string name="week_back_today">回到本周</string>
+    <string name="week_current_label">本周</string>
+    <string name="week_history_label">历史周</string>
+
+    <!-- 今日页：滑动验证式打卡 -->
+    <string name="slide_to_checkin">滑动完成</string>
+    <string name="slide_release">松手完成</string>
+    <string name="slide_a11y">向右滑动以完成今日打卡</string>
+    <string name="slide_confirm_action">确认完成打卡</string>
+    <string name="today_day_strip_desc">本周日期，今天已高亮</string>
+
+    <!-- 统计页：银行卡式习惯卡片 + 详情 -->
+    <string name="stats_total_checks">累计次数</string>
+    <string name="stats_current_streak">当前连胜</string>
+    <string name="stats_longest_streak">最高连胜</string>
+    <string name="stats_month_met">近一月达标 %1$d 周</string>
+    <string name="stats_open_detail">查看详情</string>
+    <string name="stats_back">返回</string>
+    <string name="stats_overview">共 %1$d 个习惯 · 累计 %2$d 次</string>
+    <string name="stats_created_at">创建于 %1$s</string>
+    <string name="stats_per_week">每周 %1$d 次</string>
+    <string name="stats_detail_head">%1$s · 全部记录</string>
+    <string name="stats_notes_count">笔记 %1$d 条</string>
+    <string name="stats_month_met_label">近一月达标</string>
+    <string name="stats_weeks_value">%1$d 周</string>
 </resources>

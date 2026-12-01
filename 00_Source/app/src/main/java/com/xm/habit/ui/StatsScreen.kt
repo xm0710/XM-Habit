@@ -1,12 +1,15 @@
 package com.xm.habit.ui
 
+import android.graphics.Color.parseColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,8 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,17 +29,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xm.habit.R
+import com.xm.habit.data.Habit
 import com.xm.habit.data.Repository
 import com.xm.habit.domain.CheckLogic
 import com.xm.habit.domain.HeatmapData
+import com.xm.habit.domain.StreakStats
 import com.xm.habit.util.WeekUtils
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 private val HEAT_BG = Color(0xFF141C1F)
 private val EMPTY_CELL = Color(0xFF2A373B)
@@ -48,133 +58,406 @@ private val HEAT_COLORS = listOf(
 )
 private const val HEAT_WEEKS = 5
 
+/** 单个习惯的全部统计（卡片正面与详情页共用，避免两处口径不一致）。 */
+private data class HabitFacts(
+    val totalChecks: Int,
+    val streak: StreakStats.Result,
+    val thisWeekTotal: Int,
+    val monthMetWeeks: Int,
+    val noteCount: Int,
+    val countMap: Map<String, Int>
+)
+
+private fun factsOf(repo: Repository, habit: Habit, today: LocalDate, monday: LocalDate): HabitFacts {
+    val countMap = repo.checks(habit.id).associate { it.date to it.count }
+    val streak = StreakStats.compute(countMap, today, habit.dailyTarget, habit.partialStreak)
+    val monthMet = (0 until HEAT_WEEKS).count { w ->
+        val weekStart = monday.minusWeeks((HEAT_WEEKS - 1 - w).toLong())
+        val doneDays = (0..6).count { d ->
+            val c = countMap[weekStart.plusDays(d.toLong()).toString()] ?: 0
+            CheckLogic.dayCounts(c, habit.dailyTarget, habit.partialStreak)
+        }
+        if (habit.goalDirection == "atMost") doneDays <= habit.weeklyGoal else doneDays >= habit.weeklyGoal
+    }
+    return HabitFacts(
+        totalChecks = countMap.values.sum(),
+        streak = streak,
+        thisWeekTotal = HeatmapData.weeklyTotal(countMap, monday),
+        monthMetWeeks = monthMet,
+        noteCount = repo.notes(habit.id).size,
+        countMap = countMap
+    )
+}
+
 @Composable
 fun StatsScreen(repo: Repository) {
+    // 读取 version 才算订阅，数据变更后列表立即刷新
     val version by repo.version.collectAsState()
-    val habits = repo.habits(false)
-    var selectedId by remember { mutableStateOf<String?>(null) }
-    val habit = habits.firstOrNull { it.id == selectedId } ?: habits.firstOrNull()
-    var selectedCell by remember { mutableStateOf<HeatmapData.Cell?>(null) }
+    val habits = remember(version) { repo.habits(false) }
+    var openedId by remember { mutableStateOf<String?>(null) }
+    val opened = habits.firstOrNull { it.id == openedId }
 
     val today = LocalDate.now()
     val monday = WeekUtils.dates(today, WeekUtils.WEEK_START).first()
 
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp)) {
-        Text(stringResource(R.string.shape_of_week), style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(8.dp))
+    if (opened != null) {
+        HabitDetail(
+            repo = repo,
+            habit = opened,
+            today = today,
+            monday = monday,
+            onBack = { openedId = null }
+        )
+    } else {
+        StatsList(
+            repo = repo,
+            habits = habits,
+            today = today,
+            monday = monday,
+            onOpen = { openedId = it.id }
+        )
+    }
+}
 
-        Row(Modifier.fillMaxWidth()) {
-            habits.forEach { h ->
-                Text(
-                    h.icon ?: h.name.take(1),
-                    modifier = Modifier
-                        .padding(end = 6.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (h.id == habit?.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable { selectedId = h.id; selectedCell = null }
-                        .padding(10.dp),
-                    color = if (h.id == habit?.id) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
+/** 列表：每个习惯一张「银行卡」——正面放最关键的信息，左侧箭头进详情。 */
+@Composable
+private fun StatsList(
+    repo: Repository,
+    habits: List<Habit>,
+    today: LocalDate,
+    monday: LocalDate,
+    onOpen: (Habit) -> Unit
+) {
+    val facts = habits.associate { it.id to factsOf(repo, it, today, monday) }
+    val grandTotal = facts.values.sumOf { it.totalChecks }
 
-        if (habit == null) {
-            Text(stringResource(R.string.stats_empty))
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Text(stringResource(R.string.tab_stats), style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(4.dp))
+        if (habits.isEmpty()) {
+            Text(
+                stringResource(R.string.stats_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            )
         } else {
-            val countMap = repo.checks(habit.id).associate { it.date to it.count }
-            val skipSet = repo.skips(habit.id).map { it.date }.toSet()
-            val cells = remember(habit.id, countMap, skipSet) {
-                HeatmapData.build(HEAT_WEEKS, today, countMap, skipSet, habit.dailyTarget)
-            }
-            val thisWeekTotal = HeatmapData.weeklyTotal(countMap, monday)
-            val achievedWeeks = (0 until HEAT_WEEKS).count { w ->
-                val weekStart = monday.minusWeeks((HEAT_WEEKS - 1 - w).toLong())
-                val doneDays = (0..6).count { d ->
-                    val c = countMap[weekStart.plusDays(d.toLong()).toString()] ?: 0
-                    CheckLogic.dayCounts(c, habit.dailyTarget, habit.partialStreak)
-                }
-                if (habit.goalDirection == "atMost") doneDays <= habit.weeklyGoal else doneDays >= habit.weeklyGoal
-            }
-            val totalChecks = countMap.values.sum()
+            Text(
+                stringResource(R.string.stats_overview, habits.size, grandTotal),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+            )
+        }
+        Spacer(Modifier.height(14.dp))
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-            ) {
-                Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                    Text("${habit.icon ?: ""} ${habit.name} · ${stringResource(R.string.weekly_goal)} ${habit.weeklyGoal}（${stringResource(if (habit.goalDirection == "atLeast") R.string.at_least else R.string.at_most)}）")
-                    Spacer(Modifier.height(4.dp))
-                    Text(stringResource(R.string.weekly_total, thisWeekTotal), style = MaterialTheme.typography.titleMedium)
-                    Text("累计打卡 $totalChecks 次 · 近一个月达成 $achievedWeeks 周", style = MaterialTheme.typography.bodySmall)
-
-                    Spacer(Modifier.height(12.dp))
-                    val weekCap = maxOf(1, habit.dailyTarget * 7)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(EMPTY_CELL)
-                        ) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth((thisWeekTotal.toFloat() / weekCap).coerceIn(0f, 1f))
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(HEAT_COLORS[3])
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Text("$thisWeekTotal/$weekCap", style = MaterialTheme.typography.labelSmall)
-                    }
-                    Spacer(Modifier.height(12.dp))
-
-                    HeatmapCard(cells = cells, selectedDate = selectedCell?.date, onCellClick = { selectedCell = it })
-                    selectedCell?.let { c ->
-                        Spacer(Modifier.height(6.dp))
-                        Text(stringResource(R.string.heatmap_cell_desc, c.date.toString(), c.count), style = MaterialTheme.typography.bodySmall)
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.heatmap_legend_less), style = MaterialTheme.typography.labelSmall)
-                        HEAT_COLORS.forEach { c ->
-                            Box(
-                                Modifier
-                                    .padding(horizontal = 2.dp)
-                                    .size(10.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(c)
-                            )
-                        }
-                        Text(stringResource(R.string.heatmap_legend_more), style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
+        habits.forEach { habit ->
+            val f = facts[habit.id] ?: return@forEach
+            HabitBankCard(habit = habit, facts = f, onOpen = { onOpen(habit) })
+            Spacer(Modifier.height(12.dp))
         }
 
         val reviews = repo.reviews().take(8).reversed()
         if (reviews.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(8.dp))
             Text(stringResource(R.string.mood_recent_weeks), style = MaterialTheme.typography.titleMedium)
             reviews.forEach { r ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(r.weekStartDate, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     Box(
                         Modifier
+                            .width(120.dp)
                             .height(12.dp)
-                            .fillMaxWidth((r.mood ?: 0) / 5f)
                             .clip(RoundedCornerShape(6.dp))
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(((r.mood ?: 0) / 5f).coerceIn(0f, 1f))
+                                .height(12.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                    }
                 }
             }
         }
         Spacer(Modifier.height(16.dp))
+        Text(stringResource(R.string.version_marker, repo.version.collectAsState().value), style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+/**
+ * 银行卡式卡片。
+ *
+ * 左侧 44dp 是独立的箭头按钮（带无障碍标签），点击进入详情；
+ * 右侧正面：习惯名 + 累计次数 + 当前连胜 + 最高连胜 + 每周目标。
+ */
+@Composable
+private fun HabitBankCard(habit: Habit, facts: HabitFacts, onOpen: () -> Unit) {
+    val seed = habitTint(habit.color)
+    // 浅色习惯色先压暗，保证白字可读
+    val base = if (seed.luminance() > 0.62f) lerp(seed, Color.Black, 0.28f) else seed
+    val deep = lerp(base, Color.Black, 0.52f)
+    val arrowDesc = stringResource(R.string.stats_open_detail)
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(152.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(Brush.linearGradient(listOf(base, deep)))
+    ) {
+        Row(Modifier.fillMaxWidth().fillMaxHeight()) {
+            // 左侧：进入详情的箭头按钮
+            Box(
+                Modifier
+                    .width(44.dp)
+                    .fillMaxHeight()
+                    .background(Color.White.copy(alpha = 0.10f))
+                    .clickable(onClick = onOpen)
+                    .semantics { contentDescription = arrowDesc },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("›", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+            }
+
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("XM · HABIT", color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.labelSmall)
+                    Spacer(Modifier.weight(1f))
+                    Text(habit.icon ?: "•", color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.titleMedium)
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    habit.name,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(10.dp))
+
+                // 中部：两个大数字（等宽字体，银行卡卡号观感）
+                Row(verticalAlignment = Alignment.Bottom) {
+                    BigNumber(facts.totalChecks.toString(), stringResource(R.string.stats_total_checks))
+                    Spacer(Modifier.width(24.dp))
+                    BigNumber(facts.streak.current.toString(), stringResource(R.string.stats_current_streak))
+                    Spacer(Modifier.weight(1f))
+                    // 银行卡芯片的视觉暗示
+                    Box(
+                        Modifier
+                            .size(width = 30.dp, height = 22.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.White.copy(alpha = 0.22f))
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.stats_longest_streak) + " " + facts.streak.longest,
+                        color = Color.White.copy(alpha = 0.78f),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        stringResource(R.string.stats_per_week, habit.weeklyGoal),
+                        color = Color.White.copy(alpha = 0.78f),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BigNumber(value: String, label: String) {
+    Column {
+        Text(value, color = Color.White, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = MonoFamily))
+        Text(label, color = Color.White.copy(alpha = 0.68f), style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+/** 详情页：热力图 + 全部信息。 */
+@Composable
+private fun HabitDetail(
+    repo: Repository,
+    habit: Habit,
+    today: LocalDate,
+    monday: LocalDate,
+    onBack: () -> Unit
+) {
+    val version by repo.version.collectAsState()
+    val facts = remember(habit.id, version) { factsOf(repo, habit, today, monday) }
+    val skipSet = remember(habit.id, version) { repo.skips(habit.id).map { it.date }.toSet() }
+    val cells = remember(habit.id, facts.countMap, skipSet) {
+        HeatmapData.build(HEAT_WEEKS, today, facts.countMap, skipSet, habit.dailyTarget)
+    }
+    var selectedCell by remember { mutableStateOf<HeatmapData.Cell?>(null) }
+    val tint = habitTint(habit.color)
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onBack)
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("‹", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(R.string.stats_back), color = MaterialTheme.colorScheme.primary)
+        }
+        Spacer(Modifier.height(6.dp))
+
+        Text(
+            "${habit.icon ?: ""} ${habit.name}",
+            style = MaterialTheme.typography.headlineMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            stringResource(R.string.stats_detail_head, stringResource(R.string.tab_stats)),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+        )
+        Spacer(Modifier.height(14.dp))
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatTile(stringResource(R.string.stats_total_checks), facts.totalChecks.toString(), tint, Modifier.weight(1f))
+            StatTile(stringResource(R.string.stats_current_streak), facts.streak.current.toString(), tint, Modifier.weight(1f))
+            StatTile(stringResource(R.string.stats_longest_streak), facts.streak.longest.toString(), tint, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(12.dp))
+
+        val weekCap = maxOf(1, habit.dailyTarget * 7)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                .padding(14.dp)
+        ) {
+            Text(stringResource(R.string.weekly_total, facts.thisWeekTotal), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(EMPTY_CELL)
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth((facts.thisWeekTotal.toFloat() / weekCap).coerceIn(0f, 1f))
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(tint)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.stats_month_met, facts.monthMetWeeks) + " · " +
+                    stringResource(R.string.stats_notes_count, facts.noteCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+
+        HeatmapCard(cells = cells, selectedDate = selectedCell?.date, onCellClick = { selectedCell = it })
+        selectedCell?.let { c ->
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.heatmap_cell_desc, c.date.toString(), c.count), style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.heatmap_legend_less), style = MaterialTheme.typography.labelSmall)
+            HEAT_COLORS.forEach { c ->
+                Box(
+                    Modifier
+                        .padding(horizontal = 2.dp)
+                        .size(10.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(c)
+                )
+            }
+            Text(stringResource(R.string.heatmap_legend_more), style = MaterialTheme.typography.labelSmall)
+        }
+
+        Spacer(Modifier.height(16.dp))
+        InfoRow(
+            stringResource(R.string.weekly_goal),
+            "${habit.weeklyGoal} · " + stringResource(if (habit.goalDirection == "atLeast") R.string.at_least else R.string.at_most)
+        )
+        InfoRow(stringResource(R.string.daily_target_limit), habit.dailyTarget.toString())
+        InfoRow(
+            stringResource(R.string.stats_month_met_label),
+            stringResource(R.string.stats_weeks_value, facts.monthMetWeeks)
+        )
+        InfoRow(
+            stringResource(R.string.stats_created_at, "").trim(),
+            Instant.ofEpochMilli(habit.createdAt).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+        )
+        Spacer(Modifier.height(16.dp))
         Text(stringResource(R.string.version_marker, version), style = MaterialTheme.typography.labelSmall)
     }
+}
+
+@Composable
+private fun StatTile(label: String, value: String, tint: Color, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(value, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = MonoFamily), color = tint)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+        )
+        Text(value, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** 习惯颜色解析，异常时回落到主题主色。 */
+@Composable
+private fun habitTint(hex: String): Color = try {
+    Color(parseColor(hex))
+} catch (e: Exception) {
+    MaterialTheme.colorScheme.primary
 }
 
 /** 深色圆角卡片内的贡献矩阵：列为周、行为周一到周日，颜色深浅代表完成度。 */
@@ -202,11 +485,11 @@ private fun HeatmapCard(
                         Box(
                             Modifier
                                 .padding(end = 3.dp, bottom = 3.dp)
-                                .size(12.dp)
-                                .clip(RoundedCornerShape(2.dp))
+                                .size(14.dp)
+                                .clip(RoundedCornerShape(3.dp))
                                 .background(HEAT_COLORS[cell.level])
                                 .then(
-                                    if (isSelected) Modifier.border(2.dp, SELECTED_BORDER, RoundedCornerShape(2.dp))
+                                    if (isSelected) Modifier.border(2.dp, SELECTED_BORDER, RoundedCornerShape(3.dp))
                                     else Modifier
                                 )
                                 .clickable { onCellClick(cell) }

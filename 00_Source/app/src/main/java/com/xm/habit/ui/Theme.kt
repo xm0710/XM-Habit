@@ -6,13 +6,16 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.xm.habit.data.Prefs
+import com.xm.habit.data.Repository
 
 import androidx.annotation.StringRes
 import com.xm.habit.R
@@ -109,9 +112,21 @@ val PALETTES = listOf(
 
 fun palette(name: String): Palette = PALETTES.firstOrNull { it.name == name } ?: PALETTES.first()
 
+/**
+ * 当前主题名。
+ *
+ * 必须真的**读取** version 才会注册快照依赖：Kotlin 只在变量被使用处插入 `getValue`，
+ * 声明了却不用等于没订阅——这正是之前「切主题后勾选不刷新、要重启才生效」的根因。
+ */
 @Composable
-fun XMHabitTheme(prefs: Prefs, content: @Composable () -> Unit) {
-    val p = palette(prefs.theme)
+fun currentThemeName(repo: Repository): String {
+    val version by repo.version.collectAsState()
+    return remember(version) { repo.prefs.theme }
+}
+
+@Composable
+fun XMHabitTheme(repo: Repository, content: @Composable () -> Unit) {
+    val p = palette(currentThemeName(repo))
     val dark = if (p.name == "system") isSystemInDarkTheme() else p.dark
     val colors = if (dark) {
         darkColorScheme(

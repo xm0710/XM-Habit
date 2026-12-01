@@ -70,7 +70,7 @@ class AppSettingsTest {
     @Test
     fun `unreleased builds use beta naming`() {
         val g = gradle()
-        assertTrue("当前为 beta 版本", g.contains("versionName = \"1.15.0 beta 1\""))
+        assertTrue("当前为 beta 版本", g.contains("versionName = \"1.16.0 beta 1\""))
         // 正式版必须排在同版本 beta 之后
         assertEquals(1150001, com.xm.habit.domain.UpdateChecker.parseVersionCode("v1.15.0-beta1"))
         assertEquals(1150099, com.xm.habit.domain.UpdateChecker.parseVersionCode("v1.15.0"))
