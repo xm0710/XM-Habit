@@ -112,5 +112,52 @@ object UpdateChecker {
 
     /** 构造 GitHub Releases API 地址。repo 格式：owner/name。 */
     fun apiUrl(repo: String): String =
-        "https://api.github.com/repos/${repo.trim().trim('/')}/releases/latest"
+        "https://api.github.com/repos/${repo.trim().trim('/')}/releases?per_page=20"
+
+    /**
+     * 从 releases 列表（JSON 数组）里挑出版本号最高且带 APK 附件的条目。
+     *
+     * 为什么不用 /releases/latest：该接口**不返回预发布版本**，而 beta 版正是预发布，
+     * 用它会导致 beta 用户永远收不到更新。
+     */
+    fun pickBest(json: String, baseUrl: String = "https://github.com"): Release? =
+        splitTopLevelObjects(json)
+            .mapNotNull { parseRelease(it, baseUrl) }
+            .filter { it.apkUrl.isNotBlank() }
+            .maxByOrNull { it.versionCode }
+
+    /** 把 JSON 数组拆成顶层对象（跳过字符串内的括号，能正确处理转义引号）。 */
+    private fun splitTopLevelObjects(json: String): List<String> {
+        val out = mutableListOf<String>()
+        var depth = 0
+        var start = -1
+        var inString = false
+        var escaped = false
+        for (i in json.indices) {
+            val c = json[i]
+            if (inString) {
+                when {
+                    escaped -> escaped = false
+                    c == '\\' -> escaped = true
+                    c == '"' -> inString = false
+                }
+                continue
+            }
+            when (c) {
+                '"' -> inString = true
+                '{' -> {
+                    if (depth == 0) start = i
+                    depth++
+                }
+                '}' -> {
+                    depth--
+                    if (depth == 0 && start >= 0) {
+                        out += json.substring(start, i + 1)
+                        start = -1
+                    }
+                }
+            }
+        }
+        return out
+    }
 }

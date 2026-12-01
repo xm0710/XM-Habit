@@ -67,7 +67,56 @@ class UpdateTest {
 
     @Test
     fun `api url built correctly`() {
-        assertEquals("https://api.github.com/repos/user/repo/releases/latest", UpdateChecker.apiUrl("user/repo"))
-        assertEquals("https://api.github.com/repos/user/repo/releases/latest", UpdateChecker.apiUrl("/user/repo/"))
+        assertEquals("https://api.github.com/repos/user/repo/releases?per_page=20", UpdateChecker.apiUrl("user/repo"))
+        assertEquals("https://api.github.com/repos/user/repo/releases?per_page=20", UpdateChecker.apiUrl("/user/repo/"))
+    }
+
+    @Test
+    fun `pickBest includes prerelease betas`() {
+        // 真实场景：beta 是预发布，/releases/latest 不会返回，列表接口里才看得到
+        val json = """
+            [
+              {"tag_name":"v1.14.0","prerelease":false,"body":"正式版","assets":[
+                {"name":"app-release-v1.14.0.apk","browser_download_url":"https://github.com/o/r/releases/download/v1.14.0/app-release-v1.14.0.apk"}]},
+              {"tag_name":"v1.16.0-beta2","prerelease":true,"body":"测试版","assets":[
+                {"name":"app-release-v1.16.0-beta2.apk","browser_download_url":"https://github.com/o/r/releases/download/v1.16.0-beta2/app-release-v1.16.0-beta2.apk"}]}
+            ]
+        """.trimIndent()
+        val r = UpdateChecker.pickBest(json)
+        assertNotNull(r)
+        assertEquals("v1.16.0-beta2", r!!.tagName)
+        assertTrue("应取最高版本而不是最新发布", r.versionCode > UpdateChecker.parseVersionCode("v1.14.0"))
+        assertTrue(r.apkUrl.endsWith("app-release-v1.16.0-beta2.apk"))
+    }
+
+    @Test
+    fun `pickBest skips releases without apk asset`() {
+        val json = """
+            [
+              {"tag_name":"v1.20.0","body":"没有附件","assets":[]},
+              {"tag_name":"v1.16.0-beta1","body":"有附件","assets":[
+                {"browser_download_url":"https://github.com/o/r/releases/download/v1.16.0-beta1/a.apk"}]}
+            ]
+        """.trimIndent()
+        val r = UpdateChecker.pickBest(json)
+        assertEquals("v1.16.0-beta1", r!!.tagName)
+    }
+
+    @Test
+    fun `pickBest handles braces inside release notes`() {
+        val json = """
+            [
+              {"tag_name":"v1.15.0","body":"说明里带 } 和 { 以及 \"引号\"","assets":[
+                {"browser_download_url":"https://github.com/o/r/releases/download/v1.15.0/a.apk"}]}
+            ]
+        """.trimIndent()
+        val r = UpdateChecker.pickBest(json)
+        assertNotNull(r)
+        assertEquals("v1.15.0", r!!.tagName)
+    }
+
+    @Test
+    fun `pickBest returns null for empty list`() {
+        assertEquals(null, UpdateChecker.pickBest("[]"))
     }
 }

@@ -44,7 +44,8 @@ object UpdateDownloader {
                 conn.disconnect()
 
                 if (code == 200 && json.isNotBlank()) {
-                    val r = UpdateChecker.parseRelease(json)
+                    // 用列表接口挑最高版本，才能覆盖 beta（预发布）版本
+                    val r = UpdateChecker.pickBest(json)
                     if (r != null && UpdateChecker.hasUpdate(r.versionCode, localCode) && r.apkUrl.isNotBlank()) r else null
                 } else null
             } catch (e: Exception) {
