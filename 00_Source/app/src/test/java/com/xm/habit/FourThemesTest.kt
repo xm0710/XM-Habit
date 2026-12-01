@@ -74,15 +74,18 @@ class FourThemesTest {
             .forEach { name ->
                 val code = src("widget/$name.kt")
                 assertTrue("$name 应设主题背景", code.contains("widgetBg") || code.contains("setBackgroundColor"))
-                assertTrue("$name 应使用圆角样式", code.contains("WidgetStyle.styleCell") || code.contains("WidgetStyle.newCell"))
+                assertTrue(
+                    "$name 应使用统一格子样式",
+                    code.contains("WidgetStyle.cell(") || code.contains("WidgetStyle.newCell")
+                )
             }
     }
 
     @Test
     fun `week widget has progress dots like original`() {
         val week = src("widget/WeekWidgetProvider.kt")
-        assertTrue("进度点", week.contains("doneDots"))
-        assertTrue("圆点字符", week.contains("\"●\""))
+        assertTrue("本周活跃日统计", week.contains("activeDays"))
+        assertTrue("实心/空心圆点字符", week.contains("\"●\"") && week.contains("\"○\""))
     }
 
     @Test
@@ -95,7 +98,7 @@ class FourThemesTest {
     @Test
     fun `version is v1_14_0`() {
         val gradle = File(moduleRoot, "build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 7"))
-        assertTrue(gradle.contains("versionName = \"1.14.0\""))
+        assertTrue(gradle.contains("versionCode = 8"))
+        assertTrue(gradle.contains("versionName = \"1.15.0\""))
     }
 }

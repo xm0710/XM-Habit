@@ -65,7 +65,9 @@ class ClockWidgetProvider : AppWidgetProvider() {
                 // 右侧：主色空心圆角方块（原版 Today 未完成样式）
                 val box = WidgetStyle.newCell(pkg)
                 WidgetStyle.styleCell(box, false, "", WidgetStyle.argb(p.primary), WidgetStyle.argb(p.primary))
-                box.setInt(R.id.text, "setMinimumWidth", 84)
+                val cellPx = (26 * context.resources.displayMetrics.density).toInt()
+                box.setInt(R.id.text, "setMinimumWidth", cellPx)
+                box.setInt(R.id.text, "setMinimumHeight", cellPx)
                 // 点击该行直接打卡
                 val checkIntent = Intent(context, CheckInReceiver::class.java).apply {
                     action = CheckInReceiver.ACTION_CHECK_IN

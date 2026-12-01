@@ -72,11 +72,10 @@ class HeatmapWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            // 点击组件：给该习惯今日打卡一次，并打开 App
+            // 点击组件：给该习惯今日打卡一次，原地刷新，不跳转 App
             val checkIntent = Intent(context, CheckInReceiver::class.java).apply {
                 action = CheckInReceiver.ACTION_CHECK_IN
                 putExtra(CheckInReceiver.EXTRA_HABIT_ID, habit?.id)
-                putExtra(CheckInReceiver.EXTRA_OPEN_APP, true)
             }
             val checkPi = PendingIntent.getBroadcast(
                 context, widgetId * 10 + 2, checkIntent,
