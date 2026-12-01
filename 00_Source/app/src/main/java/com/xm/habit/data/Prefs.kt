@@ -18,6 +18,11 @@ class Prefs(context: Context) {
         get() = sp.getString("language", "zh") ?: "zh"
         set(value) = sp.edit().putString("language", value).apply()
 
+    /** 线上更新源：GitHub 仓库 owner/name，为空则不检查。 */
+    var updateRepo: String
+        get() = sp.getString("update_repo", "") ?: ""
+        set(value) = sp.edit().putString("update_repo", value.trim()).apply()
+
     var startTab: String
         get() = sp.getString("start_tab", "week") ?: "week"
         set(value) = sp.edit().putString("start_tab", value).apply()

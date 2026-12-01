@@ -4,17 +4,25 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
@@ -32,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -49,6 +58,7 @@ private const val SUB_DATA = "data"
 private const val SUB_WIDGETS = "widgets"
 private const val SUB_ABOUT = "about"
 private const val SUB_NOTES = "notes"
+private const val SUB_UPDATE = "update"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,6 +75,7 @@ fun SettingsScreen(repo: Repository, onEditHabit: (String?) -> Unit, onOpenNotes
         SUB_DATA to R.string.data,
         SUB_WIDGETS to R.string.widgets,
         SUB_NOTES to R.string.notes,
+        SUB_UPDATE to R.string.check_update,
         SUB_ABOUT to R.string.about
     )
 
@@ -92,6 +103,7 @@ fun SettingsScreen(repo: Repository, onEditHabit: (String?) -> Unit, onOpenNotes
                     SUB_REMINDERS -> Reminders(repo)
                     SUB_DATA -> DataPanel(repo)
                     SUB_WIDGETS -> Widgets(repo)
+                    SUB_UPDATE -> UpdatePanel(repo)
                     SUB_ABOUT -> About()
                 }
             }
@@ -99,20 +111,52 @@ fun SettingsScreen(repo: Repository, onEditHabit: (String?) -> Unit, onOpenNotes
         return
     }
 
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
+        // 返回箭头 + 标题（参考图风格）
         Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(8.dp))
-        entries.forEach { (key, labelRes) ->
-            Text(
-                stringResource(labelRes),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { sub = key }
-                    .padding(vertical = 14.dp),
-                style = MaterialTheme.typography.bodyLarge
-            )
+        Spacer(Modifier.height(12.dp))
+
+        // 分组卡片：每项左图标 + 标题，右值 + 箭头
+        val groups = listOf(
+            listOf(SUB_THEMES, SUB_LANGUAGE, SUB_WEEKSTART, SUB_REMINDERS, SUB_WIDGETS, SUB_NOTES),
+            listOf(SUB_HABITS, SUB_DATA, SUB_UPDATE),
+            listOf(SUB_ABOUT)
+        )
+        val icons = mapOf(
+            SUB_THEMES to "◐", SUB_LANGUAGE to "文", SUB_WEEKSTART to "▦", SUB_REMINDERS to "♧",
+            SUB_WIDGETS to "▥", SUB_NOTES to "✎", SUB_HABITS to "☑", SUB_DATA to "⇅",
+            SUB_UPDATE to "↻", SUB_ABOUT to "♡"
+        )
+        groups.forEach { group ->
+            Card(
+                Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+            ) {
+                group.forEachIndexed { idx, key ->
+                    val (_, labelRes) = entries.first { it.first == key }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { sub = key }
+                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(icons[key] ?: "·", modifier = Modifier.width(26.dp),
+                            color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(labelRes), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("›", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
+                    }
+                    if (idx < group.lastIndex) {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp)
+                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)))
+                    }
+                }
+            }
         }
-        Text(stringResource(R.string.version_marker, version), style = MaterialTheme.typography.labelSmall)
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.version_marker, version), style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -139,19 +183,43 @@ private fun ManageHabits(repo: Repository, onEditHabit: (String?) -> Unit) {
 
 @Composable
 private fun Themes(repo: Repository) {
+    // 订阅 version 才能在选择后重组（repo.changed() 更新的是 version StateFlow）
+    val version by repo.version.collectAsState()
+    val current = repo.prefs.theme
     PALETTES.forEach { p ->
+        val selected = current == p.name
         Row(
             Modifier
                 .fillMaxWidth()
+                .padding(vertical = 4.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                    else MaterialTheme.colorScheme.surface
+                )
+                .then(
+                    if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                    else Modifier.border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+                )
                 .clickable { repo.prefs.theme = p.name; repo.changed() }
-                .padding(12.dp),
+                .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("■", color = p.primary)
+            // 色板方块：选中的加粗描边
+            Box(
+                Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(p.primary)
+                    .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(8.dp)) else Modifier)
+            )
+            Spacer(Modifier.width(12.dp))
             RowLabel(stringResource(p.labelRes), Modifier.weight(1f))
-            if (repo.prefs.theme == p.name) Text("✓")
+            if (selected) Text("✓", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
         }
     }
+    Spacer(Modifier.height(8.dp))
+    Text(stringResource(R.string.theme_applied_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
 }
 
 @Composable
@@ -290,6 +358,62 @@ private fun Widgets(repo: Repository) {
     Button(onClick = { repo.prefs.showCountOnWidget = showCount; repo.changed() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.save)) }
     Spacer(Modifier.height(12.dp))
     Text(stringResource(R.string.widget_theme_hint), style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun UpdatePanel(repo: Repository) {
+    val context = LocalContext.current
+    var repoText by remember { mutableStateOf(repo.prefs.updateRepo) }
+    var checking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    var found by remember { mutableStateOf<com.xm.habit.domain.UpdateChecker.Release?>(null) }
+
+    Text(stringResource(R.string.update_hint), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+    Spacer(Modifier.height(12.dp))
+    OutlinedTextField(
+        value = repoText,
+        onValueChange = { repoText = it },
+        label = { Text(stringResource(R.string.update_repo_label)) },
+        placeholder = { Text("owner/repository") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(Modifier.height(8.dp))
+    Button(
+        onClick = {
+            repo.prefs.updateRepo = repoText
+            checking = true
+            result = null
+            found = null
+            val localCode = context.packageManager.getPackageInfo(context.packageName, 0).let {
+                @Suppress("DEPRECATION") it.versionCode
+            }
+            com.xm.habit.util.UpdateDownloader.check(context, repoText, localCode) { r ->
+                checking = false
+                found = r
+                result = when {
+                    repoText.isBlank() -> context.getString(R.string.update_not_configured)
+                    r == null -> context.getString(R.string.update_no_new)
+                    else -> context.getString(R.string.update_found, r.tagName)
+                }
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+        enabled = !checking
+    ) {
+        Text(if (checking) stringResource(R.string.update_checking) else stringResource(R.string.check_update_now))
+    }
+    result?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp)) }
+    found?.let { r ->
+        Spacer(Modifier.height(8.dp))
+        Button(onClick = { com.xm.habit.util.UpdateDownloader.download(context, r) }, Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.update_download))
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    Text(stringResource(R.string.update_install_note), style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
 }
 
 @Composable

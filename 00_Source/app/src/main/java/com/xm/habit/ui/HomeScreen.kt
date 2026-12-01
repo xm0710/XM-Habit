@@ -3,6 +3,7 @@ package com.xm.habit.ui
 import android.graphics.Color.parseColor
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,70 +73,117 @@ fun HomeScreen(repo: Repository, onAddHabit: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(12.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
+        // 顶部：7 个青绿圆点（原版页面指示器风格）
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(7) { i ->
+                Box(
+                    Modifier
+                        .size(9.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (i == dates.indexOfFirst { it.toString() == today }.coerceAtLeast(0))
+                                MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                        )
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+
+        // 周范围标题 + 翻周
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             IconButton(onClick = { anchor = anchor.minusWeeks(1) }) { Text("‹") }
-            Text(
-                "${dates.first().monthValue}/${dates.first().dayOfMonth} – ${dates.last().monthValue}/${dates.last().dayOfMonth}",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
-                textAlign = TextAlign.Center
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "This week · ${dates.first().monthValue}/${dates.first().dayOfMonth} – ${dates.last().monthValue}/${dates.last().dayOfMonth}",
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             IconButton(onClick = { anchor = LocalDate.now() }) { Text("•") }
             IconButton(onClick = { anchor = anchor.plusWeeks(1) }) { Text("›") }
         }
-        Text(
-            stringResource(R.string.tap_checkin_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-        )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.habit), modifier = Modifier.width(96.dp), style = MaterialTheme.typography.labelMedium)
-                    dates.forEach { date ->
-                        Text(
-                            WeekUtils.labels(start)[dates.indexOf(date)].take(2),
-                            modifier = Modifier.width(44.dp),
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (date.toString() == today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                        )
-                    }
-                }
-                habits.forEach { habit ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
-                        Text(
-                            (habit.icon ?: "") + " " + habit.name,
-                            modifier = Modifier.width(96.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1
-                        )
-                        dates.forEach { date ->
-                            val key = habit.id to date.toString()
-                            CheckCell(
-                                habit = habit,
-                                date = date.toString(),
-                                count = checks[key]?.count ?: 0,
-                                skipped = key in skips,
-                                hasNote = key in noteDays,
-                                isToday = date.toString() == today,
-                                onClick = { repo.cycleCheck(habit.id, date.toString()) },
-                                onLongClick = { quick = habit to date.toString() }
-                            )
+        // 周网格卡片：浅灰底 + 圆角（参考图风格）
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.habit), modifier = Modifier.width(86.dp), style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                            dates.forEach { date ->
+                                Text(
+                                    WeekUtils.labels(start)[dates.indexOf(date)].take(3),
+                                    modifier = Modifier.width(42.dp),
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (date.toString() == today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        habits.forEach { habit ->
+                            val doneDays = weekDaysDone(repo, habit, from, to)
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+                                Column(Modifier.width(86.dp)) {
+                                    Text((habit.icon ?: "") + " " + habit.name.take(8), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                    Text("$doneDays/${habit.weeklyGoal}", style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f))
+                                }
+                                dates.forEach { date ->
+                                    val key = habit.id to date.toString()
+                                    CheckCell(
+                                        habit = habit,
+                                        date = date.toString(),
+                                        count = checks[key]?.count ?: 0,
+                                        skipped = key in skips,
+                                        hasNote = key in noteDays,
+                                        isToday = date.toString() == today,
+                                        onClick = { repo.cycleCheck(habit.id, date.toString()) },
+                                        onLongClick = { quick = habit to date.toString() }
+                                    )
+                                }
+                            }
+                        }
+                        if (habits.isEmpty()) {
+                            Text(stringResource(R.string.no_active_habits), modifier = Modifier.padding(vertical = 16.dp))
                         }
                     }
                 }
-                if (habits.isEmpty()) {
-                    Text(stringResource(R.string.no_active_habits), modifier = Modifier.padding(vertical = 16.dp))
-                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    stringResource(R.string.tap_checkin_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                )
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
+        // 周复盘入口（参考图的 "How was your week?" 按钮）
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+        ) {
+            Text(
+                stringResource(R.string.review_week_hint),
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
         Button(onClick = onAddHabit, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_habit)) }
         Spacer(Modifier.height(8.dp))
         val reached = habits.count { h -> weekDaysDone(repo, h, from, to) >= h.weeklyGoal }
@@ -173,10 +223,17 @@ private fun CheckCell(
     val animatedAlpha = animateCellAlpha(alpha)
     val overTarget = habit.allowOvershoot && habit.dailyTarget > 0 && count > habit.dailyTarget
     val bg = when {
-        skipped -> MaterialTheme.colorScheme.surfaceVariant
+        skipped -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
         count > 0 -> base.copy(alpha = animatedAlpha)
-        isToday -> base.copy(alpha = animatedAlpha)
-        else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
+        isToday -> Color.Transparent
+        else -> Color.Transparent
+    }
+    // 参考图风格：未完成=浅描边空心方块，今日=主色描边，完成=实心填充
+    val borderColor = when {
+        skipped -> MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+        count > 0 -> Color.Transparent
+        isToday -> base
+        else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
     }
     val label = when {
         skipped -> "–"
@@ -188,9 +245,10 @@ private fun CheckCell(
     Box(
         Modifier
             .padding(2.dp)
-            .size(40.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .size(36.dp)
+            .clip(RoundedCornerShape(10.dp))
             .background(bg)
+            .border(1.5.dp, borderColor, RoundedCornerShape(10.dp))
             .then(if (overTarget) Modifier.drawBehind { drawRect(base, style = Stroke(width = 3f)) } else Modifier)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         contentAlignment = Alignment.Center

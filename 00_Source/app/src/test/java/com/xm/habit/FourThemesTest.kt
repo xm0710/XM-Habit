@@ -93,9 +93,9 @@ class FourThemesTest {
     }
 
     @Test
-    fun `version is v1_13_0`() {
+    fun `version is v1_14_0`() {
         val gradle = File(moduleRoot, "build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 6"))
-        assertTrue(gradle.contains("versionName = \"1.13.0\""))
+        assertTrue(gradle.contains("versionCode = 7"))
+        assertTrue(gradle.contains("versionName = \"1.14.0\""))
     }
 }
