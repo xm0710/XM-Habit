@@ -221,6 +221,8 @@ android {
 
 ### 发版流程（已自动化）
 
+> ⚠️ **推送 tag 就等于发布**（会立刻生成公开 Release）。未敲定正式版前，版本号只能按 `beta 1 → beta 2 → …` 递增；推 tag 前请先确认版本号。
+
 推送 tag 即触发 `.github/workflows/release-apk.yml`：自动创建 Release 并把同名 APK 作为附件上传，`beta` 标签自动标记为预发布。
 
 ```bash
