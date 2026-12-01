@@ -101,7 +101,7 @@ Kotlin + Jetpack Compose 原生 Android 应用，包含 5 种桌面小组件、�
 | 日期时间 | `java.time` + core library desugaring（兼容 minSdk 24） |
 | 小组件 | AppWidgetProvider + RemoteViews |
 | 网络 | `HttpURLConnection` + `DownloadManager`（无第三方库） |
-| 测试 | JUnit 4，135 个单元测试 / 15 个测试类 |
+| 测试 | JUnit 4，139 个单元测试 / 15 个测试类 |
 | SDK | compileSdk 35 · targetSdk 35 · minSdk 24（Android 7.0+） |
 
 项目**不引入** OkHttp、Retrofit、Gson、Room、Hilt 等常见依赖——所有能力用平台原生 API 实现，APK 体积约 12MB。
@@ -212,21 +212,37 @@ android {
 
 ---
 
-## 线上更新配置
+## 线上更新与发版
 
-应用内置「检查更新」功能，通过 GitHub Releases 获取最新版本：
+应用内置「检查更新」：读取 GitHub Releases，发现更高版本后在后台下载 APK，完成后弹出系统安装界面。
 
-1. 前往 **设置 → 检查更新**；
-2. 填入仓库标识，格式 `用户名/仓库名`（例如 `xm0710/XM-Habit`）；
-3. 点「检查更新」→ 有新版本时自动后台下载 APK → 完成后弹出系统安装界面。
+**更新源已锁定**为 `xm0710/XM-Habit`（`UpdateChecker.REPO` 常量），用户无需也无法填写。
+检查范围包含 **beta 预发布版本**——`/releases/latest` 不返回预发布，因此改用 `/releases?per_page=20` 列表取版本号最高且带 APK 的条目。
 
-### 发布新版本的要求
+### 发版流程（已自动化）
 
-- GitHub 仓库需为 **Public**（匿名读取 Releases API 有权限限制）；
-- Release 需带 `tag_name`（如 `v1.15.0`），并上传 `.apk` 资产；
-- 版本比较基于 `versionCode`，发版时记得递增。
+推送 tag 即触发 `.github/workflows/release-apk.yml`：自动创建 Release 并把同名 APK 作为附件上传，`beta` 标签自动标记为预发布。
 
-详细的注册与发版步骤见 [GitHub注册与更新配置指南.md](GitHub注册与更新配置指南.md)。
+```bash
+# 1. 改版本号后出包（产物放 02_Output，命名必须与 tag 一致）
+#    versionName "1.16.0 beta 2"  →  02_Output/app-release-v1.16.0-beta2.apk
+# 2. 提交
+git add -A && git commit -m "..."
+git push origin main
+# 3. 打 tag 推送（这一步会触发自动发布）
+git tag v1.16.0-beta2 && git push origin refs/tags/v1.16.0-beta2
+```
+
+命名约定：**tag 名 = APK 文件名去掉 `app-release-` 前缀**。对不上时工作流会直接失败并列出可用 APK。
+
+| 约定 | 示例 |
+|---|---|
+| tag | `v1.16.0-beta2` |
+| APK 文件名 | `02_Output/app-release-v1.16.0-beta2.apk` |
+| `versionName` | `1.16.0 beta 2` |
+| Release 类型 | 含 `beta` → 预发布；否则为 latest |
+
+详细的 GitHub 注册步骤见 [GitHub注册与更新配置指南.md](GitHub注册与更新配置指南.md)。
 
 **Android 平台限制：** 普通应用无法真正「静默安装」。本实现做到静默下载，安装环节系统会弹出确认框，需用户点一次「安装」。这是系统安全机制，无法绕过（除非 root）。
 
@@ -244,7 +260,7 @@ cd 00_Source
 gradlew.bat :app:testDebugUnitTest
 ```
 
-当前：**135 个测试 / 15 个测试类 / 0 失败 / 0 跳过**。
+当前：**139 个测试 / 15 个测试类 / 0 失败 / 0 跳过**。
 
 测试覆盖范围：
 
@@ -274,6 +290,7 @@ gradlew.bat :app:testDebugUnitTest
 
 | 版本 | versionCode | 主要变更 |
 |---|---|---|
+| v1.16.0 beta 2 | 11 | 发版自动化：推 tag 自动建 Release 并上传 APK；修复 beta 版收不到更新 |
 | v1.16.0 beta 1 | 10 | 本周页去复盘入口改显式进度；统计改银行卡卡片+详情热力图；修复主题切换不即时生效；今日页日期同步+滑动验证打卡 |
 | v1.15.0 beta 1 | 9 | 小组件重做（圆角格+逐格打卡）；本周页快捷编辑；更新源锁定；桌面名可切换 |
 | v1.14.0 | 7 | 按参考图重做周网格/Today/设置页；修复主题切换无反馈；新增线上更新 |
