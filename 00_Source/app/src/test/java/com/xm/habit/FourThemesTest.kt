@@ -7,7 +7,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 4 套风格主题 + 小组件原版视觉（圆角实心格 + 粗勾 + 进度点）测试。
+ * 3 套风格主题（统一归入「极简」分类）+ 小组件原版视觉（圆角实心格 + 粗勾 + 进度点）测试。
  */
 class FourThemesTest {
 
@@ -25,15 +25,28 @@ class FourThemesTest {
     private fun res(path: String) = File(moduleRoot, "src/main/res/$path").readText()
 
     @Test
-    fun `four themes with pink added`() {
+    fun `three minimal themes with aurora removed`() {
         val theme = src("ui/Theme.kt")
         val block = theme.substringAfter("val PALETTES = listOf(").substringBefore("\nfun palette")
-        assertEquals(4, Regex("name = \"").findAll(block).count())
-        assertTrue("原版深墨", block.contains("name = \"aurora\""))
+        assertEquals(3, Regex("name = \"").findAll(block).count())
+        assertFalse("极光已删除", block.contains("name = \"aurora\""))
         assertTrue("暖白", block.contains("name = \"cream\""))
         assertTrue("自然绿", block.contains("name = \"moss\""))
         assertTrue("少女粉", block.contains("name = \"pink\""))
         assertTrue("少女粉标签", res("values/strings.xml").contains("name=\"theme_pink\""))
+    }
+
+    @Test
+    fun `all three themes grouped under the minimal category`() {
+        val theme = src("ui/Theme.kt")
+        assertTrue("定义主题分类", theme.contains("data class ThemeCategory"))
+        assertTrue("极简分类", theme.contains("ThemeCategory(R.string.theme_category_minimal, PALETTES)"))
+        assertTrue("极简标签", res("values/strings.xml").contains("name=\"theme_category_minimal\""))
+        assertFalse("极光字符串已删除", res("values/strings.xml").contains("name=\"theme_aurora\""))
+        // 设置页必须按分类遍历，而不是继续平铺 PALETTES
+        val settings = src("ui/SettingsScreen.kt")
+        assertTrue("设置页按分类展示", settings.contains("THEME_CATEGORIES.forEach"))
+        assertTrue("分类标题", settings.contains("stringResource(category.labelRes)"))
     }
 
     @Test
@@ -101,7 +114,7 @@ class FourThemesTest {
     }
 
     @Test
-    fun `no pro restriction in four themes`() {
+    fun `no pro restriction in themes`() {
         val theme = src("ui/Theme.kt")
         assertFalse(theme.contains("pro ="))
         assertFalse(theme.contains("Pro 解锁"))

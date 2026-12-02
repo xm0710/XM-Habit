@@ -237,4 +237,22 @@ class WidgetLayoutGuardTest {
         assertTrue("隐藏用 INVISIBLE，GONE 会让格子塌陷", kit.contains("View.INVISIBLE"))
         assertFalse("不得用 GONE", kit.contains("View.GONE"))
     }
+
+    @Test
+    fun `week header and date stay small to leave room for habits`() {
+        val week = File(moduleRoot, "src/main/res/layout/widget_week.xml").readText()
+        // 用户要求：部件日期与周一/周二表头字体收小，垂直空间让给下面的习惯列表。
+        assertTrue("日期范围 10sp", week.contains("android:textSize=\"10sp\""))
+        // 表头 7 个 TextView 必须是 9sp、行高 14dp，且仍与格子同构（weight + marginEnd）
+        val head = week.substringAfter("android:id=\"@+id/head_row\"").substringBefore("<!--")
+        assertTrue("星期表头 9sp（7 个）", Regex("android:textSize=\"9sp\"").findAll(head).count() == 7)
+        assertTrue("表头行高 14dp（7 个）", Regex("android:layout_height=\"14dp\"").findAll(head).count() == 7)
+        assertTrue("表头仍均分", head.contains("android:layout_weight=\"1\""))
+        assertTrue("表头仍与格子对齐", head.contains("android:layout_marginEnd=\"3dp\""))
+        // 习惯列表必须吃掉剩余高度
+        assertTrue("习惯列表占满剩余空间", week.contains("android:layout_weight=\"1\""))
+        // 阈值与表头行高同步下调
+        val provider = src("widget/WeekWidgetProvider.kt")
+        assertTrue("表头隐藏阈值已下调", provider.contains("MIN_WITH_HEADER_DP = 106"))
+    }
 }

@@ -58,10 +58,11 @@ class WeekWidgetProvider : AppWidgetProvider() {
         /**
          * 低于这个高度就收起星期表头。
          *
-         * 算法：内边距 20 + 顶栏 26 + 表头 17 + 一行 44 ≈ 107dp。
-         * 收到表头后 20 + 26 + 44 = 90dp 刚好能放一行，所以缩放下限就定在 90dp。
+         * 算法：内边距 20 + 顶栏 26 + 表头 15 + 一行 44 ≈ 105dp。
+         * 表头字体压到 9sp、行高 14dp 后省了 2dp，阈值同步下调，尽量在 2 格时也保住表头。
+         * 收到表头后 20 + 26 + 44 = 90dp 刚好能放一行，所以缩放下限仍定在 90dp。
          */
-        private const val MIN_WITH_HEADER_DP = 108
+        private const val MIN_WITH_HEADER_DP = 106
 
         fun build(context: Context, repo: Repository, widgetId: Int): RemoteViews {
             // 含 ListView 的布局不做完整 apply 自检（setRemoteAdapter 会去 bindService），
@@ -81,7 +82,7 @@ class WeekWidgetProvider : AppWidgetProvider() {
             val todayIndex = dates.indexOfFirst { it.toString() == LocalDate.now().toString() }
             WidgetKit.paintHead(rv, labels, todayIndex, skin)
 
-            // 组件被压到 2 格（约 100dp）时，顶栏 26 + 表头 17 + 内边距 20 就要吃掉 63dp，
+            // 组件被压到 2 格（约 100dp）时，顶栏 26 + 表头 15 + 内边距 20 就要吃掉 61dp，
             // 表头留着会把列表区挤成空白 —— 那种状态下还不如收起来，让习惯至少露一行。
             // 这里用 GONE 是安全的：表头在纵向 LinearLayout 里独立成行，
             // 格子对齐发生在 ListView 内部（预置 weight），不受影响。
@@ -113,9 +114,16 @@ class WeekWidgetProvider : AppWidgetProvider() {
          */
         fun buildTopBar(context: Context, repo: Repository): RemoteViews {
             val skin = WidgetKit.skin(repo)
-            val rv = RemoteViews(context.packageName, R.layout.widget_week)
+            // 用 shell 而非裸 RemoteViews：卡片底/描边是按主题染的，
+            // 打卡局部刷新若用裸布局，切主题后底色会停留在旧主题色。
+            val rv = WidgetKit.shell(context, R.layout.widget_week, skin)
             val start = WeekUtils.weekStart(repo.prefs.weekStart)
-            fillTopBar(context, rv, repo, skin, WidgetData.weekDates(start))
+            val dates = WidgetData.weekDates(start)
+            fillTopBar(context, rv, repo, skin, dates)
+            // 表头文字色同样按主题（今天那列用强调色），局部刷新时一起更新。
+            val labels = WeekUtils.labels(start)
+            val todayIndex = dates.indexOfFirst { it.toString() == LocalDate.now().toString() }
+            WidgetKit.paintHead(rv, labels, todayIndex, skin)
             return rv
         }
 

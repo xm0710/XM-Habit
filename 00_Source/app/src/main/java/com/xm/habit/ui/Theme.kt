@@ -80,20 +80,11 @@ data class Palette(
     val widgetEmpty: Color        // 未完成格（空心描边色）
 )
 
-// ===== 4 种风格（用户定稿）：原版深墨 / 暖白 / 自然绿 / 少女粉 =====
+// ===== 3 种风格（用户定稿）：暖白 / 自然绿 / 少女粉，统一归入「极简」分类 =====
+// ⚠️ 原版深墨（aurora / 极光）已按用户要求移除。旧版本若已选中它，
+// palette(name) 查不到会自然回落到 PALETTES.first()（奶油），不会崩。
 val PALETTES = listOf(
-    // ① 原版深墨：忠实还原安装包预览图（深墨底 + 青绿实心格 + 粗勾）
-    Palette(
-        name = "aurora",
-        primary = Color(0xFF1DC7B7), background = Color(0xFF10181D), surface = Color(0xFF1A2228),
-        surfaceVariant = Color(0xFF1F262B),
-        dark = true, labelRes = R.string.theme_aurora,
-        onSurface = Color(0xFFECEFEE), onSurfaceMuted = Color(0xFF9FB0B4), onSurfaceFaint = Color(0xFF7E8F94),
-        widgetBg = Color(0xFF10181D), widgetDone = Color(0xFF2E9E5B), widgetDoneAlt = Color(0xFF3B9AE1),
-        widgetCheck = Color(0xFF0F1719), widgetText = Color(0xFFECEFEE), widgetMuted = Color(0xFF6E7B80),
-        widgetEmpty = Color(0xFF39454B)
-    ),
-    // ② 暖白：赤陶主色，浅色暖调
+    // ① 暖白：赤陶主色，浅色暖调
     Palette(
         name = "cream",
         primary = Color(0xFFC2683C), background = Color(0xFFFBF4E6), surface = Color(0xFFFFFBF2),
@@ -104,7 +95,7 @@ val PALETTES = listOf(
         widgetCheck = Color(0xFFFFFFFF), widgetText = Color(0xFF4A3428), widgetMuted = Color(0xFFC9B9A3),
         widgetEmpty = Color(0xFFD8C9B3)
     ),
-    // ③ 自然绿：苔绿主色，清爽浅调
+    // ② 自然绿：苔绿主色，清爽浅调
     Palette(
         name = "moss",
         primary = Color(0xFF4E7A4E), background = Color(0xFFF3F6F0), surface = Color(0xFFFFFFFF),
@@ -115,7 +106,7 @@ val PALETTES = listOf(
         widgetCheck = Color(0xFFFFFFFF), widgetText = Color(0xFF263A28), widgetMuted = Color(0xFFB9C8B4),
         widgetEmpty = Color(0xFFC7D4C2)
     ),
-    // ④ 少女粉：柔粉主色，明亮甜美
+    // ③ 少女粉：柔粉主色，明亮甜美
     Palette(
         name = "pink",
         primary = Color(0xFFE86FA0), background = Color(0xFFFFF5F8), surface = Color(0xFFFFFFFF),
@@ -129,6 +120,22 @@ val PALETTES = listOf(
 )
 
 fun palette(name: String): Palette = PALETTES.firstOrNull { it.name == name } ?: PALETTES.first()
+
+/**
+ * 主题分类：一个分类下挂一组风格。
+ *
+ * 当前只有「极简」一个类，把奶油 / 苔绿 / 少女粉三种浅色风格收进去。
+ * 设置页按分类分组展示，将来加风格时只需往对应分类里追加 Palette。
+ * PALETTES 仍保留为扁平列表，供 palette(name) 查找与小组件染色用。
+ */
+data class ThemeCategory(
+    @StringRes val labelRes: Int,
+    val palettes: List<Palette>
+)
+
+val THEME_CATEGORIES = listOf(
+    ThemeCategory(R.string.theme_category_minimal, PALETTES)
+)
 
 /**
  * 当前主题。给需要第三档文字色（faint）的地方用——

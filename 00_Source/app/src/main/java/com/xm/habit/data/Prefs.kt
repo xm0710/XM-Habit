@@ -6,7 +6,12 @@ class Prefs(context: Context) {
     private val sp = context.applicationContext.getSharedPreferences("sevengrid_prefs", Context.MODE_PRIVATE)
 
     var theme: String
-        get() = sp.getString("theme", "aurora") ?: "aurora"
+        get() = when (val saved = sp.getString("theme", "cream") ?: "cream") {
+            // 极光（aurora）已移除。旧版本存量用户仍存着这个值，读的时候归一化到奶油，
+            // 否则设置页 selected 判断对所有主题都为 false，一个勾都不显示。
+            "aurora" -> "cream"
+            else -> saved
+        }
         set(value) = sp.edit().putString("theme", value).apply()
 
     /** 周起始日固定周一（PRD 定稿）。保留键位兼容旧备份，但读取恒为周一。 */

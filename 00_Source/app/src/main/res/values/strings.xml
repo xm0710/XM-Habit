@@ -180,7 +180,7 @@
     <string name="tile_label">XM Habit</string>
 
     <!-- 主题名（显示用） -->
-    <string name="theme_aurora">极光</string>
+    <string name="theme_category_minimal">极简</string>
     <string name="theme_cream">奶油</string>
     <string name="theme_paper">纸张</string>
     <string name="theme_sienna">赭石</string>

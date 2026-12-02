@@ -46,10 +46,9 @@ class OriginalUiTest {
     @Test
     fun `theme uses original color palette from app config`() {
         val theme = src("ui/Theme.kt")
-        assertTrue("原版主色 #1DC7B7", theme.contains("0xFF1DC7B7"))
-        // 4 套定稿主题背景（深墨/奶油/自然绿/少女粉）均来自原包提取或预览图
-        assertTrue("深墨底 #10181D", theme.contains("0xFF10181D"))
-        assertTrue("深墨面板 #1A2228", theme.contains("0xFF1A2228"))
+        // 极光（深墨 + 青绿 #1DC7B7）已按用户要求移除，保留 3 套浅色风格
+        assertFalse("极光主色已删除", theme.contains("0xFF1DC7B7"))
+        assertFalse("极光底色已删除", theme.contains("0xFF10181D"))
         assertTrue("奶油背景 #FBF4E6", theme.contains("0xFFFBF4E6"))
         assertTrue("自然绿背景 #F3F6F0", theme.contains("0xFFF3F6F0"))
         assertTrue("少女粉背景 #FFF5F8", theme.contains("0xFFFFF5F8"))
@@ -65,10 +64,10 @@ class OriginalUiTest {
     }
 
     @Test
-    fun `four themes remain and no pro restriction`() {
+    fun `three themes remain and no pro restriction`() {
         val theme = src("ui/Theme.kt")
         val paletteBlock = theme.substringAfter("val PALETTES = listOf(").substringBefore("\nfun palette")
-        assertEquals(4, Regex("name = \"").findAll(paletteBlock).count())
+        assertEquals(3, Regex("name = \"").findAll(paletteBlock).count())
         assertFalse("无 Pro 限制", theme.contains("pro ="))
     }
 

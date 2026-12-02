@@ -33,7 +33,7 @@ class LocalizationTest {
             "how_was_week", "went_well", "didnt_work", "focus_next_week", "save_reflection",
             "shape_of_week", "settings", "manage_habits", "themes", "week_start", "language",
             "reminders", "data", "widgets", "about", "notification_channel", "notification_title",
-            "theme_aurora", "theme_oled", "theme_moss", "week_progress", "imported_habits"
+            "theme_category_minimal", "theme_oled", "theme_moss", "week_progress", "imported_habits"
         )
         required.forEach { key ->
             assertTrue("缺少字符串 key: $key", xml.contains("name=\"$key\""))
@@ -71,9 +71,9 @@ class LocalizationTest {
         val theme = File(moduleRoot, "src/main/java/com/xm/habit/ui/Theme.kt").readText()
         assertFalse("Palette 不应有 pro 字段", theme.contains("val pro"))
         assertFalse("主题不应有 Pro 限制", theme.contains("pro ="))
-        // 4 套主题（原版深墨/暖白/自然绿/少女粉），多行格式用 name = 计数
+        // 3 套主题（暖白/自然绿/少女粉，归入极简分类），多行格式用 name = 计数
         val paletteBlock = theme.substringAfter("val PALETTES = listOf(").substringBefore("\nfun palette")
-        assertEquals(4, Regex("name = \"").findAll(paletteBlock).count())
+        assertEquals(3, Regex("name = \"").findAll(paletteBlock).count())
     }
 
     @Test

@@ -352,36 +352,45 @@ private fun ManageHabits(repo: Repository, onEditHabit: (String?) -> Unit) {
 private fun Themes(repo: Repository) {
     // 读取订阅后的主题名：切换后本列表与全局配色都会立即重组
     val current = currentThemeName(repo)
-    PALETTES.forEach { p ->
-        val selected = current == p.name
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(
-                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                    else MaterialTheme.colorScheme.surface
-                )
-                .then(
-                    if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
-                    else Modifier.border(1.dp, Tone.hairline, RoundedCornerShape(12.dp))
-                )
-                .clickable { repo.prefs.theme = p.name; repo.changed() }
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // 色板方块：选中的加粗描边
-            Box(
+    // 按分类分组展示：一个大类（极简）下面挂若干风格。
+    THEME_CATEGORIES.forEach { category ->
+        Text(
+            stringResource(category.labelRes),
+            style = MaterialTheme.typography.titleSmall,
+            color = Tone.muted,
+            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+        )
+        category.palettes.forEach { p ->
+            val selected = current == p.name
+            Row(
                 Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(p.primary)
-                    .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(8.dp)) else Modifier)
-            )
-            Spacer(Modifier.width(12.dp))
-            RowLabel(stringResource(p.labelRes), Modifier.weight(1f))
-            if (selected) Text("✓", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                        else MaterialTheme.colorScheme.surface
+                    )
+                    .then(
+                        if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                        else Modifier.border(1.dp, Tone.hairline, RoundedCornerShape(12.dp))
+                    )
+                    .clickable { repo.prefs.theme = p.name; repo.changed() }
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // 色板方块：选中的加粗描边
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(p.primary)
+                        .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(8.dp)) else Modifier)
+                )
+                Spacer(Modifier.width(12.dp))
+                RowLabel(stringResource(p.labelRes), Modifier.weight(1f))
+                if (selected) Text("✓", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+            }
         }
     }
     Spacer(Modifier.height(8.dp))

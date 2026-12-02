@@ -13,8 +13,10 @@
   行数按组件实际高度裁剪，见 WidgetKit.visibleRows。
 
   ⚠️ 表头在极小尺寸下会被代码隐藏（见 WeekWidgetProvider.build 的 MIN_WITH_HEADER_DP）。
-  组件被压到 2 格时，顶栏 26 + 表头 17 + 内边距 24 就要吃掉 67dp，表头留着会把
+  组件被压到 2 格时，顶栏 26 + 表头 15 + 内边距 20 就要吃掉 61dp，表头留着会把
   列表挤成空白，还不如收起来让习惯至少露一行。
+  ⚠️ 日期范围与星期表头字体刻意压到 10sp / 9sp、表头行高 14dp，
+  省下的垂直空间全部让给下面的习惯列表（用户要求「留位置」）。
 
   ⚠️ 7 个格子和 7 个表头标签都写死在 XML 里。RemoteViews.addView 会重建子视图的
   LayoutParams，layout_weight 会丢失，均分宽度只能靠 XML。
@@ -138,7 +140,7 @@
                 android:gravity="end"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:textSize="11sp" />
+                android:textSize="10sp" />
         </LinearLayout>
 
         <!-- 星期表头：与下面格子行完全同构（同样 weight、同样 marginEnd），保证零错位 -->
@@ -152,78 +154,79 @@
             <TextView
                 android:id="@+id/h1"
                 android:layout_width="0dp"
-                android:layout_height="16dp"
+                android:layout_height="14dp"
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:textSize="10sp" />
+                android:textSize="9sp" />
 
             <TextView
                 android:id="@+id/h2"
                 android:layout_width="0dp"
-                android:layout_height="16dp"
+                android:layout_height="14dp"
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:textSize="10sp" />
+                android:textSize="9sp" />
 
             <TextView
                 android:id="@+id/h3"
                 android:layout_width="0dp"
-                android:layout_height="16dp"
+                android:layout_height="14dp"
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:textSize="10sp" />
+                android:textSize="9sp" />
 
             <TextView
                 android:id="@+id/h4"
                 android:layout_width="0dp"
-                android:layout_height="16dp"
+                android:layout_height="14dp"
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:textSize="10sp" />
+                android:textSize="9sp" />
 
             <TextView
                 android:id="@+id/h5"
                 android:layout_width="0dp"
-                android:layout_height="16dp"
+                android:layout_height="14dp"
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:textSize="10sp" />
+                android:textSize="9sp" />
 
             <TextView
                 android:id="@+id/h6"
                 android:layout_width="0dp"
-                android:layout_height="16dp"
+                android:layout_height="14dp"
                 android:layout_marginEnd="3dp"
                 android:layout_weight="1"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:textSize="10sp" />
+                android:textSize="9sp" />
 
             <TextView
                 android:id="@+id/h7"
                 android:layout_width="0dp"
-                android:layout_height="16dp"
+                android:layout_height="14dp"
+                android:layout_marginEnd="3dp"
                 android:layout_weight="1"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:textSize="10sp" />
+                android:textSize="9sp" />
         </LinearLayout>
 
         <!--

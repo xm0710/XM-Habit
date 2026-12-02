@@ -58,9 +58,9 @@ class DesignSystemTest {
     fun `every palette defines its own text colors`() {
         val theme = src("ui/Theme.kt")
         val palettes = theme.substringAfter("val PALETTES = listOf(").substringBefore("\nfun palette")
-        assertEquals("4 套主题各自定义 onSurface", 4, Regex("onSurface = Color\\(").findAll(palettes).count())
-        assertEquals("4 套主题各自定义次要文字色", 4, Regex("onSurfaceMuted = Color\\(").findAll(palettes).count())
-        assertEquals("4 套主题各自定义最弱文字色", 4, Regex("onSurfaceFaint = Color\\(").findAll(palettes).count())
+        assertEquals("3 套主题各自定义 onSurface", 3, Regex("onSurface = Color\\(").findAll(palettes).count())
+        assertEquals("3 套主题各自定义次要文字色", 3, Regex("onSurfaceMuted = Color\\(").findAll(palettes).count())
+        assertEquals("3 套主题各自定义最弱文字色", 3, Regex("onSurfaceFaint = Color\\(").findAll(palettes).count())
         assertTrue("应用主题使用主题文字色", theme.contains("onSurface = p.onSurface"))
         assertTrue("次要文字走 onSurfaceVariant", theme.contains("onSurfaceVariant = p.onSurfaceMuted"))
         assertFalse("不再硬编码浅色主题文字", theme.contains("onSurface = Color(0xFF1B2226)"))
@@ -71,7 +71,7 @@ class DesignSystemTest {
         val theme = src("ui/Theme.kt")
         val palettes = theme.substringAfter("val PALETTES = listOf(").substringBefore("\nfun palette")
         // 不定义的话 MaterialTheme 会回落默认紫灰，暖白主题上铺出一片薰衣草色
-        assertEquals("4 套主题各自定义容器色", 4, Regex("surfaceVariant = Color\\(").findAll(palettes).count())
+        assertEquals("3 套主题各自定义容器色", 3, Regex("surfaceVariant = Color\\(").findAll(palettes).count())
         assertTrue("colorScheme 接上容器色", theme.contains("surfaceVariant = p.surfaceVariant"))
     }
 
