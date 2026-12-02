@@ -81,6 +81,16 @@ class Prefs(context: Context) {
         get() = sp.getString("notified_version", "") ?: ""
         set(value) = sp.edit().putString("notified_version", value).apply()
 
+    /**
+     * 上次自动检查更新的时间戳（毫秒）。
+     * 自动检查被节流到至少间隔 6 小时：之前每次冷启动都查，
+     * 有新版本时一天到晚都在弹提醒/跳安装授权页，用户不堪其扰。
+     * 手动「检查更新」不走这个限制。
+     */
+    var lastAutoUpdateCheckAt: Long
+        get() = sp.getLong("last_auto_update_check_at", 0L)
+        set(value) = sp.edit().putLong("last_auto_update_check_at", value).apply()
+
     /** 小组件背景：solid 纯色 / blur 高斯模糊 / frosted 磨砂玻璃（壁纸透出）。 */
     var widgetBg: String
         get() = sp.getString("widget_bg", "solid") ?: "solid"
@@ -112,11 +122,14 @@ class Prefs(context: Context) {
             "onboarding_done", "reminders_enabled", "widget_show_count", "focus_pin_enabled",
             "auto_check_update"
         )
+        // Long 与 Int 同理：all() 导出时已转字符串，按 String 写回会让 getLong 抛 ClassCastException
+        val longKeys = setOf("last_auto_update_check_at")
         val editor = sp.edit().clear()
         values.forEach { (k, v) ->
             when (k) {
                 in intKeys -> editor.putInt(k, v.toIntOrNull() ?: 0)
                 in boolKeys -> editor.putBoolean(k, v.toBooleanStrictOrNull() ?: false)
+                in longKeys -> editor.putLong(k, v.toLongOrNull() ?: 0L)
                 else -> editor.putString(k, v)
             }
         }

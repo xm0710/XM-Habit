@@ -51,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
@@ -72,6 +73,18 @@ import com.xm.habit.data.Repository
 import com.xm.habit.widget.ReminderScheduler
 
 data class Incoming(val deepLink: String? = null, val fileUri: Uri? = null)
+
+/** 自动检查更新的最小间隔：6 小时。手动「检查更新」不受限。 */
+private const val AUTO_UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
+
+/** 更新弹窗状态的 Saver：跨 Activity 重建保留（自动检查已节流，丢窗不会再提醒）。 */
+private val updatePromptSaver = Saver<com.xm.habit.domain.UpdateChecker.Release?, List<String>>(
+    save = { r -> r?.let { listOf(it.tagName, it.versionCode.toString(), it.apkUrl, it.notes) } ?: emptyList() },
+    restore = {
+        if (it.isEmpty()) null
+        else com.xm.habit.domain.UpdateChecker.Release(it[0], it[1].toIntOrNull() ?: 0, it[2], it[3])
+    }
+)
 
 class MainActivity : AppCompatActivity() {
     /**
@@ -142,7 +155,11 @@ fun AppRoot(
     var notesOpen by rememberSaveable { mutableStateOf(false) }
 
     /** 自动检测到的待提醒新版本：非空时弹更新预览窗。 */
-    var updatePrompt by remember { mutableStateOf<com.xm.habit.domain.UpdateChecker.Release?>(null) }
+    var updatePrompt by rememberSaveable(
+        stateSaver = updatePromptSaver,
+        key = "update_prompt"
+    ) { mutableStateOf<com.xm.habit.domain.UpdateChecker.Release?>(null) }
+
 
     /** 本次进程是否已发起过自动检测：旋转/重建不重复查。 */
     var updateChecked by rememberSaveable { mutableStateOf(false) }
@@ -206,6 +223,11 @@ fun AppRoot(
         // 进程被杀后标记重置，冷启动再查一次是符合预期的。
         if (updateChecked || !prefs.autoCheckUpdate) return@LaunchedEffect
         updateChecked = true
+        // 节流：两次自动检查至少间隔 6 小时。之前每次冷启动都查，
+        // 有新版时一天到晚弹提醒、跳安装授权页。手动检查不受此限制。
+        val now = System.currentTimeMillis()
+        if (now - prefs.lastAutoUpdateCheckAt < AUTO_UPDATE_CHECK_INTERVAL_MS) return@LaunchedEffect
+        prefs.lastAutoUpdateCheckAt = now
         @Suppress("DEPRECATION")
         val versionName = runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""

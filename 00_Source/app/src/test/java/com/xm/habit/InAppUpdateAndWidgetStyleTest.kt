@@ -62,6 +62,10 @@ class InAppUpdateAndWidgetStyleTest {
         assertTrue("启动时后台检查", main.contains("prefs.autoCheckUpdate"))
         assertTrue("弹窗带忽略按钮", main.contains("update_later"))
         assertTrue("弹窗带更新说明预览", main.contains("update_new_version_title"))
+        // 自动检查节流：不能每次冷启动都查，一天到晚弹提醒/跳安装授权（用户 2026-12-02 反馈）
+        assertTrue("自动检查节流时间戳", prefs.contains("lastAutoUpdateCheckAt"))
+        assertTrue("MainActivity 读节流时间戳", main.contains("prefs.lastAutoUpdateCheckAt"))
+        assertTrue("节流间隔常量存在", main.contains("AUTO_UPDATE_CHECK_INTERVAL_MS"))
     }
 
     // ---------- 小组件外观 ----------
