@@ -801,6 +801,13 @@ private fun UpdatePanel(repo: Repository) {
     var found by remember { mutableStateOf<com.xm.habit.domain.UpdateChecker.Release?>(null) }
     var autoCheck by remember { mutableStateOf(repo.prefs.autoCheckUpdate) }
     val dl by com.xm.habit.util.UpdateDownloader.state.collectAsState()
+    // 安装权限引导：缺「安装未知应用」时先解释再跳系统设置（不静默跳页）
+    var installPermPrompt by rememberSaveable { mutableStateOf(false) }
+    val tryInstall: (java.io.File) -> Unit = { file ->
+        com.xm.habit.util.UpdateDownloader.installWithPermissionCheck(context, file) {
+            installPermPrompt = true
+        }
+    }
 
     @Suppress("DEPRECATION")
     val versionName = remember {
@@ -873,7 +880,8 @@ private fun UpdatePanel(repo: Repository) {
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
-                    stringResource(R.string.update_bg_hint),
+                    if (d.viaMirror) stringResource(R.string.update_mirror_retry)
+                    else stringResource(R.string.update_bg_hint),
                     style = MaterialTheme.typography.labelSmall,
                     color = Tone.muted,
                     modifier = Modifier.padding(top = 6.dp)
@@ -895,15 +903,7 @@ private fun UpdatePanel(repo: Repository) {
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = {
-                        // 拷贝 APK 是几十 MB IO，必须离开主线程
-                        scope.launch(Dispatchers.IO) {
-                            val ok = com.xm.habit.util.UpdateDownloader.install(context, d.file)
-                            if (!ok) withContext(Dispatchers.Main) {
-                                Toast.makeText(context, R.string.update_need_install_permission, Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    }) { Text(stringResource(R.string.update_install_now)) }
+                    TextButton(onClick = { tryInstall(d.file) }) { Text(stringResource(R.string.update_install_now)) }
                 }
             }
             else -> {}
@@ -968,6 +968,28 @@ private fun UpdatePanel(repo: Repository) {
                 repo.prefs.autoCheckUpdate = it
             })
         }
+    }
+
+    if (installPermPrompt) {
+        AlertDialog(
+            onDismissRequest = { installPermPrompt = false },
+            title = { Text(stringResource(R.string.update_perm_title)) },
+            text = { Text(stringResource(R.string.update_perm_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    installPermPrompt = false
+                    context.startActivity(
+                        android.content.Intent(
+                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            android.net.Uri.parse("package:${context.packageName}")
+                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }) { Text(stringResource(R.string.update_perm_go)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { installPermPrompt = false }) { Text(stringResource(R.string.update_later)) }
+            }
+        )
     }
 
     Spacer(Modifier.height(10.dp))

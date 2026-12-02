@@ -1,6 +1,7 @@
 package com.xm.habit.ui
 
 import android.content.Intent
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
@@ -46,6 +47,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,16 +63,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.xm.habit.R
 import com.xm.habit.data.ImportExport
 import com.xm.habit.data.RepoHolder
 import com.xm.habit.data.Repository
 import com.xm.habit.widget.ReminderScheduler
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import java.io.File
 
 data class Incoming(val deepLink: String? = null, val fileUri: Uri? = null)
 
@@ -240,6 +247,83 @@ fun AppRoot(
         if (release != null && release.tagName != prefs.notifiedVersion) {
             updatePrompt = release
         }
+    }
+
+    // ---- 下载完成时人在后台（小退）：回来后补弹安装提示 ----
+    // 后台时 OEM 拦「后台弹窗」，系统确认框弹不出来，只能靠通知把用户引回来，
+    // 前台 ON_RESUME 再补应用内提示。App 全程在前台下载时 readyPromptPending 不会置位。
+    var showInstallReady by rememberSaveable { mutableStateOf(false) }
+    val dlState by com.xm.habit.util.UpdateDownloader.state.collectAsState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME &&
+                com.xm.habit.util.UpdateDownloader.readyPromptPending
+            ) {
+                com.xm.habit.util.UpdateDownloader.consumeReadyPrompt()
+                showInstallReady = true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+    // 安装包已在别处装掉/状态转失败时，别让旋转后的提示弹窗静默消失还占着标记
+    LaunchedEffect(dlState) {
+        if (dlState is com.xm.habit.util.UpdateDownloader.DownloadState.Failed) showInstallReady = false
+    }
+
+    // ---- 安装权限引导弹窗：先解释再跳系统设置，不搞"静默跳页" ----
+    var installPermPrompt by rememberSaveable { mutableStateOf(false) }
+    val tryInstall: (File) -> Unit = { file ->
+        com.xm.habit.util.UpdateDownloader.installWithPermissionCheck(context, file) {
+            installPermPrompt = true
+        }
+    }
+
+    if (installPermPrompt) {
+        AlertDialog(
+            onDismissRequest = { installPermPrompt = false },
+            title = { Text(stringResource(R.string.update_perm_title)) },
+            text = { Text(stringResource(R.string.update_perm_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    installPermPrompt = false
+                    context.startActivity(
+                        android.content.Intent(
+                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            android.net.Uri.parse("package:${context.packageName}")
+                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }) { Text(stringResource(R.string.update_perm_go)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { installPermPrompt = false }) { Text(stringResource(R.string.update_later)) }
+            }
+        )
+    }
+
+    if (showInstallReady && dlState is com.xm.habit.util.UpdateDownloader.DownloadState.Done) {
+        val ready = dlState as com.xm.habit.util.UpdateDownloader.DownloadState.Done
+        AlertDialog(
+            onDismissRequest = {
+                showInstallReady = false
+                com.xm.habit.util.UpdateDownloader.consumeReadyPrompt()
+            },
+            title = { Text(stringResource(R.string.update_ready_title)) },
+            text = { Text(stringResource(R.string.update_done_installed)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showInstallReady = false
+                    tryInstall(ready.file)
+                }) { Text(stringResource(R.string.update_install_now)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showInstallReady = false
+                    com.xm.habit.util.UpdateDownloader.consumeReadyPrompt()
+                }) { Text(stringResource(R.string.update_later)) }
+            }
+        )
     }
 
     updatePrompt?.let { r ->

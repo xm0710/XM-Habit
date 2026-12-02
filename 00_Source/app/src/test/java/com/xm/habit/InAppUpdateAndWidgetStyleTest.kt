@@ -66,6 +66,19 @@ class InAppUpdateAndWidgetStyleTest {
         assertTrue("自动检查节流时间戳", prefs.contains("lastAutoUpdateCheckAt"))
         assertTrue("MainActivity 读节流时间戳", main.contains("prefs.lastAutoUpdateCheckAt"))
         assertTrue("节流间隔常量存在", main.contains("AUTO_UPDATE_CHECK_INTERVAL_MS"))
+        // 镜像备选：直链失败/停滞自动换 gh-proxy（用户实测直链龟速）
+        val downloader = src("util/UpdateDownloader.kt")
+        assertTrue("镜像前缀常量", downloader.contains("gh-proxy.com"))
+        assertTrue("本地包复用（下载前查已有安装包）", downloader.contains("headContentLength") && downloader.contains("update_reuse_toast"))
+        // 小退不打断 + 后台分流：前台直接装、后台发通知回前台补提示
+        assertTrue("前后台分流 install/notify", downloader.contains("tryInstallOrNotify") && downloader.contains("notifyReady"))
+        assertTrue("回前台补提示标记", downloader.contains("readyPromptPending"))
+        assertTrue("AppRoot 恢复时补提示", main.contains("readyPromptPending"))
+        assertTrue("通知渠道创建", downloader.contains("CHANNEL_UPDATE"))
+        // Application 类注册（前台跟踪的载体）
+        val manifest = File(moduleRoot, "src/main/AndroidManifest.xml").readText()
+        assertTrue("Application 类已注册", manifest.contains("android:name=\".XMHabitApp\""))
+        assertTrue("XMHabitApp 存在", File(moduleRoot, "src/main/java/com/xm/habit/XMHabitApp.kt").exists())
     }
 
     // ---------- 小组件外观 ----------
@@ -117,7 +130,7 @@ class InAppUpdateAndWidgetStyleTest {
         listOf(
             "widget_appearance", "widget_bg_frosted", "widget_bg_blur", "widget_bg_solid",
             "font_large", "spacing_loose", "auto_check_update", "update_downloading",
-            "update_done_installed", "update_need_install_permission"
+            "update_done_installed"
         ).forEach { key -> assertTrue("缺字符串 $key", strings.contains("name=\"$key\"")) }
     }
 
