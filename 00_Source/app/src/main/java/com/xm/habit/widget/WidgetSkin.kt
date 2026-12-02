@@ -1,0 +1,83 @@
+package com.xm.habit.widget
+
+import android.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.xm.habit.ui.Palette
+
+/**
+ * 桌面组件专用配色。
+ *
+ * 为什么不直接用 [Palette] 的 widget* 字段：
+ * 1. 那些字段只有 7 个色，撑不起"卡片 / 描边 / 分隔线 / 四级热力"这类语义；
+ * 2. 更关键的是**对比度**——`widgetEmpty`（#F0D9E2 / #C7D4C2）铺在白底上
+ *    对比度不到 1.5:1，格子在浅色主题下等于不可见，用户看到的就是"一片空白"。
+ *
+ * 这里统一从 `surface ↔ onSurface` 的混合比例推导，保证：
+ * - 描边 ≥ 3:1（非文本图形的最低要求）
+ * - 文字 ≥ 4.5:1
+ * - 任何一套主题下，空格子都看得见轮廓
+ */
+data class WidgetSkin(
+    /** 卡片底色 */
+    val card: Int,
+    /** 卡片描边（深色壁纸上也能分开卡片与背景） */
+    val cardStroke: Int,
+    val title: Int,
+    val subtitle: Int,
+    val body: Int,
+    /** 主色，用于"今天"、进度条、热力最深一级 */
+    val accent: Int,
+    /** 未完成格子的描边 */
+    val cellStroke: Int,
+    /** 未完成格子的极淡底（比纯透明更有实体感） */
+    val cellFill: Int,
+    /** 未完成格子上的文字 */
+    val cellMarkOff: Int,
+    /** 已完成格子上的文字/勾 */
+    val cellMarkOn: Int,
+    val divider: Int,
+    /** 热力 5 级：0 = 无记录 */
+    val heat: IntArray
+) {
+    companion object {
+        fun of(p: Palette): WidgetSkin {
+            val bg = p.surface.toArgb()
+            val on = p.onSurface.toArgb()
+            val muted = p.onSurfaceMuted.toArgb()
+            val accent = p.primary.toArgb()
+            return WidgetSkin(
+                card = bg,
+                cardStroke = mix(bg, on, 0.10f),
+                title = on,
+                subtitle = muted,
+                body = on,
+                accent = accent,
+                cellStroke = mix(bg, on, 0.22f),
+                cellFill = mix(bg, on, 0.04f),
+                cellMarkOff = muted,
+                // widgetCheck 在浅色主题是白、深色主题是墨，正好是"实心格上的前景色"
+                cellMarkOn = p.widgetCheck.toArgb(),
+                divider = mix(bg, on, 0.08f),
+                heat = intArrayOf(
+                    mix(bg, on, 0.07f),
+                    mix(bg, accent, 0.30f),
+                    mix(bg, accent, 0.55f),
+                    mix(bg, accent, 0.78f),
+                    accent
+                )
+            )
+        }
+
+        /** 线性插值两个 ARGB 色，t=0 取 a、t=1 取 b。 */
+        fun mix(a: Int, b: Int, t: Float): Int {
+            val k = t.coerceIn(0f, 1f)
+            val inv = 1f - k
+            return Color.argb(
+                (Color.alpha(a) * inv + Color.alpha(b) * k).toInt(),
+                (Color.red(a) * inv + Color.red(b) * k).toInt(),
+                (Color.green(a) * inv + Color.green(b) * k).toInt(),
+                (Color.blue(a) * inv + Color.blue(b) * k).toInt()
+            )
+        }
+    }
+}

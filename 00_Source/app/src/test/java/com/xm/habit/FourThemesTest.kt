@@ -53,30 +53,38 @@ class FourThemesTest {
         assertTrue(File(moduleRoot, "src/main/res/drawable/widget_cell_filled.xml").exists())
         assertTrue(File(moduleRoot, "src/main/res/drawable/widget_cell_outline.xml").exists())
         val filled = res("drawable/widget_cell_filled.xml")
-        assertTrue("圆角与 App 内格子一致", filled.contains("radius=\"8dp\""))
+        assertTrue("圆角 6dp", filled.contains("radius=\"6dp\""))
         assertTrue("实心", filled.contains("<solid"))
         val outline = res("drawable/widget_cell_outline.xml")
         assertTrue("空心描边", outline.contains("<stroke"))
+        assertTrue("卡片圆角底", File(moduleRoot, "src/main/res/drawable/widget_card_fill.xml").exists())
     }
 
     @Test
-    fun `widget style helper applies original look`() {
-        val style = src("widget/WidgetStyle.kt")
-        assertTrue("实心背景着色", style.contains("setBackgroundColor"))
-        assertTrue("完成用勾色", style.contains("checkColor"))
-        assertTrue("跟随App主题", style.contains("palette(repo.prefs.theme)"))
-        assertTrue("勾字加粗显示", style.contains("13f"))
+    fun `widget kit tints drawables from the active theme`() {
+        val kit = src("widget/WidgetKit.kt")
+        assertTrue("染色走 setColorFilter", kit.contains("\"setColorFilter\""))
+        assertTrue("跟随 App 主题", kit.contains("palette(repo.prefs.theme)"))
+        assertTrue("配色由 WidgetSkin 派生", kit.contains("WidgetSkin.of("))
+        val skin = src("widget/WidgetSkin.kt")
+        assertTrue("描边由底色与正文色混合得出", skin.contains("cellStroke = mix("))
+        assertTrue("热力色阶 5 级", skin.contains("heat = intArrayOf("))
     }
 
     @Test
-    fun `all five widgets use themed rounded cells`() {
+    fun `all five widgets use the shared shell and cells`() {
         listOf("WeekWidgetProvider", "TodayWidgetProvider", "HabitWidgetProvider", "HeatmapWidgetProvider", "ClockWidgetProvider")
             .forEach { name ->
                 val code = src("widget/$name.kt")
-                assertTrue("$name 应设主题背景", code.contains("widgetBg") || code.contains("setBackgroundColor"))
+                assertTrue("$name 应使用统一卡片外壳", code.contains("WidgetKit.shell("))
                 assertTrue(
-                    "$name 应使用统一格子样式",
-                    code.contains("WidgetStyle.cell(") || code.contains("WidgetStyle.newCell")
+                    "$name 应使用统一格子/文字块",
+                    code.contains("WidgetKit.cell(") ||
+                        code.contains("WidgetKit.doneCell(") ||
+                        code.contains("WidgetKit.emptyCell(") ||
+                        code.contains("WidgetKit.heatCell(") ||
+                        code.contains("WidgetKit.textBlock(") ||
+                        code.contains("WidgetKit.emptyHint(")
                 )
             }
     }
@@ -84,7 +92,7 @@ class FourThemesTest {
     @Test
     fun `week widget has top bar and scrollable list`() {
         val week = src("widget/WeekWidgetProvider.kt")
-        assertTrue("顶栏绑定打开 App", week.contains("R.id.top_bar"))
+        assertTrue("顶栏统一走 WidgetKit", week.contains("WidgetKit.topBar("))
         assertTrue("习惯列表可滚动容器", week.contains("R.id.list_container"))
         assertTrue("表头与列表分离", week.contains("R.id.head_row"))
     }

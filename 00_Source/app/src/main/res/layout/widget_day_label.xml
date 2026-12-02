@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  表头星期标签。宽度必须与 widget_cell 完全一致（22dp + 4dp 间距），
+  否则表头会相对格子逐列偏移。
+-->
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/text"
-    android:layout_width="26dp"
+    android:layout_width="22dp"
     android:layout_height="18dp"
     android:layout_marginEnd="4dp"
     android:gravity="center"

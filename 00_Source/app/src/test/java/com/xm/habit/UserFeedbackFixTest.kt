@@ -185,10 +185,10 @@ class UserFeedbackFixTest {
     }
 
     @Test
-    fun `clock widget binds click only to its own text not all text`() {
+    fun `clock widget binds click only to its own rows`() {
         val clock = src("widget/ClockWidgetProvider.kt")
-        assertTrue("时钟单独绑定 facePi", clock.contains("clockView.setOnClickPendingIntent(R.id.text, facePi)"))
-        assertFalse("不应全局绑定 text", clock.contains("rv.setOnClickPendingIntent(R.id.text, facePi)"))
-        assertTrue("习惯行点击打卡", clock.contains("label.setOnClickPendingIntent(R.id.text, checkPi)"))
+        assertTrue("每行单独绑打卡", clock.contains("row.setOnClickPendingIntent(R.id.row, click)"))
+        assertFalse("不再整块绑定", clock.contains("setOnClickPendingIntent(R.id.widget_root"))
+        assertTrue("顶栏打开 App", clock.contains("WidgetKit.openApp("))
     }
 }

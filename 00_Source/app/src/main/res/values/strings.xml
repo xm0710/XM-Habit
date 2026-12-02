@@ -166,6 +166,10 @@
     <string name="widget_clock_label">XM Habit · 时钟</string>
     <string name="widget_add_habit_hint">请先在 App 里添加一个习惯</string>
     <string name="widget_load_failed">组件加载失败，点一下打开应用</string>
+    <string name="widget_more_habits">还有 %1$d 个习惯，拉高组件或打开应用查看</string>
+    <string name="widget_today_check">今天 · 点击打卡</string>
+    <string name="widget_today_done">今天 · %1$d/%2$d</string>
+    <string name="widget_last_month">近一个月</string>
     <string name="notification_channel">提醒</string>
     <string name="notification_title">XM Habit</string>
     <string name="notification_body">今天迈出一小步？</string>

@@ -1,57 +1,73 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  今日组件结构：
-  顶栏（点击进入 App） / 可上下滑动的习惯区域
+  今日组件：圆角卡片 + 顶栏（点击进 App）+ 习惯列表。
+  与本周组件同构，只是没有星期表头。
+
+  ⚠️ 与 widget_week.xml 同理：ScrollView / View / Space 不在 RemoteViews 的
+  @RemoteView 白名单里，用它们会让桌面 inflate 失败并显示「载入窗口小部件时出现问题」。
+  行数按组件实际高度裁剪，不做滚动。
 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_root"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/bg_widget"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/card_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_card_fill" />
+
+    <ImageView
+        android:id="@+id/card_stroke"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_card_stroke" />
 
     <LinearLayout
-        android:id="@+id/top_bar"
+        android:id="@+id/content"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingBottom="6dp">
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="14dp">
 
-        <TextView
-            android:id="@+id/title"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:id="@+id/top_bar"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingBottom="6dp">
 
-        <TextView
-            android:id="@+id/range"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="end"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:textSize="11sp" />
-    </LinearLayout>
+            <TextView
+                android:id="@+id/title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
-    <!-- 习惯区域可滑动 -->
-    <ScrollView
-        android:id="@+id/scroll_area"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:fillViewport="true"
-        android:scrollbars="vertical">
+            <TextView
+                android:id="@+id/subtitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textSize="11sp" />
+        </LinearLayout>
+
 
         <LinearLayout
             android:id="@+id/list_container"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="0dp"
+            android:layout_weight="1"
             android:orientation="vertical" />
-    </ScrollView>
-</LinearLayout>
+    </LinearLayout>
+</FrameLayout>

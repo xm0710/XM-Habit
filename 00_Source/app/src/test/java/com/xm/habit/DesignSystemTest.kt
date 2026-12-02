@@ -109,31 +109,39 @@ class DesignSystemTest {
     // ---------- 小组件 ----------
 
     @Test
-    fun `widget top bar opens app and list scrolls`() {
+    fun `widget top bar opens app and list is height capped`() {
         val weekLayout = res("layout/widget_week.xml")
         val todayLayout = res("layout/widget_today.xml")
         assertTrue("顶栏存在", weekLayout.contains("android:id=\"@+id/top_bar\""))
         assertTrue("列表容器存在", weekLayout.contains("android:id=\"@+id/list_container\""))
-        assertTrue("周组件列表可滚动", weekLayout.contains("<ScrollView"))
-        assertTrue("今日组件列表可滚动", todayLayout.contains("<ScrollView"))
+        // ScrollView 不在 RemoteViews 的 @RemoteView 白名单，用它桌面会 inflate 失败
+        assertFalse("周组件不得用 ScrollView", weekLayout.contains("<ScrollView"))
+        assertFalse("今日组件不得用 ScrollView", todayLayout.contains("<ScrollView"))
+
+        val kit = src("widget/WidgetKit.kt")
+        assertTrue("顶栏点击统一在 WidgetKit", kit.contains("setOnClickPendingIntent(R.id.top_bar"))
 
         val week = src("widget/WeekWidgetProvider.kt")
         val today = src("widget/TodayWidgetProvider.kt")
-        assertTrue("周组件顶栏进入 App", week.contains("setOnClickPendingIntent(R.id.top_bar, WidgetStyle.openApp(context))"))
-        assertTrue("今日组件顶栏进入 App", today.contains("setOnClickPendingIntent(R.id.top_bar, WidgetStyle.openApp(context))"))
-        assertTrue("周组件往滚动容器里加行", week.contains("rv.addView(R.id.list_container, row)"))
-        assertTrue("今日组件往滚动容器里加行", today.contains("rv.addView(R.id.list_container, row)"))
+        assertTrue("周组件用统一顶栏", week.contains("WidgetKit.topBar("))
+        assertTrue("今日组件用统一顶栏", today.contains("WidgetKit.topBar("))
+        assertTrue("周组件往列表容器里加行", week.contains("rv.addView(R.id.list_container, row)"))
+        assertTrue("今日组件往列表容器里加行", today.contains("rv.addView(R.id.list_container, row)"))
+        // 不能滚动，就必须按实测高度裁剪行数
+        assertTrue("周组件按可见高度裁剪行数", week.contains("WidgetKit.visibleRows("))
+        assertTrue("今日组件按可见高度裁剪行数", today.contains("WidgetKit.visibleRows("))
+        assertTrue("拉伸组件后要重算行数", week.contains("onAppWidgetOptionsChanged"))
+        assertTrue("拉伸组件后要重算行数", today.contains("onAppWidgetOptionsChanged"))
     }
 
     @Test
-    fun `widget fonts are larger than before`() {
-        assertTrue("格内标记 14sp", res("layout/widget_cell.xml").contains("android:textSize=\"14sp\""))
+    fun `widget typography follows the shared spec`() {
+        assertTrue("格内标记 12sp", res("layout/widget_cell.xml").contains("android:textSize=\"12sp\""))
         assertTrue("习惯名 12sp", res("layout/widget_row_anchor.xml").contains("android:textSize=\"12sp\""))
         assertTrue("星期标签 10sp", res("layout/widget_day_label.xml").contains("android:textSize=\"10sp\""))
-        val week = src("widget/WeekWidgetProvider.kt")
-        assertTrue("习惯名按 12sp 渲染", week.contains("12f"))
-        val style = src("widget/WidgetStyle.kt")
-        assertTrue("格子字号 14sp", style.contains("COMPLEX_UNIT_SP, 14f"))
+        val kit = src("widget/WidgetKit.kt")
+        assertTrue("格子字号 12sp", kit.contains("COMPLEX_UNIT_SP, 12f"))
+        assertTrue("统一尺寸常量", kit.contains("const val CELL_DP = 22"))
     }
 
     // ---------- 今日页滑块 ----------

@@ -1,15 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  单个格子。背景用两张静态圆角 drawable 叠加，颜色由 setColorFilter 染，不传位图。
-
-  为什么不用 Bitmap：RemoteViews 走 Binder（事务上限 1MB），每格一张 78×78 ARGB 位图
-  约 24KB，8 行 × 7 天 = 56 格 ≈ 1.3MB，必然抛 TransactionTooLargeException，
-  桌面就显示「加载小组件时出现问题」。习惯越多越必崩。
+  统一格子 22dp / 圆角 6dp。
+  背景用两张静态圆角 drawable 叠加，颜色由 setColorFilter 染 —— 绝不传位图：
+  RemoteViews 走 Binder（事务上限 1MB），一格一张 78×78 位图会让 8×7 的网格
+  直接超过上限，桌面就报「载入窗口小部件时出现问题」。
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/cell_root"
-    android:layout_width="26dp"
-    android:layout_height="26dp"
+    android:layout_width="22dp"
+    android:layout_height="22dp"
     android:layout_marginEnd="4dp">
 
     <ImageView
@@ -34,5 +33,5 @@
         android:layout_height="match_parent"
         android:gravity="center"
         android:includeFontPadding="false"
-        android:textSize="14sp" />
+        android:textSize="12sp" />
 </FrameLayout>

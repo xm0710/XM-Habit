@@ -5,28 +5,28 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.widget.RemoteViews
 import com.xm.habit.R
 import com.xm.habit.data.Repository
-import com.xm.habit.domain.CheckLogic
-import com.xm.habit.ui.MainActivity
 import com.xm.habit.util.WeekUtils
 import java.time.LocalDate
 
-/** 单习惯组件：显示一个习惯的本周 7 天；点击整体循环切换习惯，长按格子区打开 App。 */
+/**
+ * 单习惯组件：顶部名称与本周进度，中间本周 7 格，底部一个「今日打卡」大按钮。
+ *
+ * 点副标题（⇄）循环切换这个组件显示哪个习惯——不再靠"点哪里都换习惯"的隐藏行为。
+ */
 class HabitWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val repo = runCatching { Repository(context) }.getOrNull()
         val msg = context.getString(R.string.widget_load_failed)
         ids.forEach { id ->
-            val rv = if (repo == null) {
-                WidgetStyle.fallback(context, msg)
+            if (repo == null) {
+                manager.updateAppWidget(id, WidgetKit.fallback(context, msg))
             } else {
-                runCatching { build(context, repo, id) }.getOrElse { WidgetStyle.fallback(context, msg) }
+                WidgetKit.update(context, manager, id, TAG) { build(context, repo, id) }
             }
-            manager.updateAppWidget(id, rv)
         }
     }
 
@@ -36,68 +36,83 @@ class HabitWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        private const val TAG = "habit"
+
         fun build(context: Context, repo: Repository, widgetId: Int): RemoteViews {
-            val pkg = context.packageName
-            val p = WidgetStyle.currentPalette(repo)
-            val rv = RemoteViews(pkg, R.layout.widget_habit)
-            rv.setInt(R.id.widget_root, "setBackgroundColor", WidgetStyle.argb(p.widgetBg))
-            rv.removeAllViews(R.id.widget_root)
+            val skin = WidgetKit.skin(repo)
+            val rv = WidgetKit.shell(context, R.layout.widget_habit, skin)
 
             val habits = repo.habits(false)
-            val habitId = WidgetConfig.getHabitId(context, widgetId)
-            val habit = habits.firstOrNull { it.id == habitId } ?: habits.firstOrNull()
+            val habit = habits.firstOrNull { it.id == WidgetConfig.getHabitId(context, widgetId) }
+                ?: habits.firstOrNull()
 
             if (habit == null) {
-                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, context.getString(R.string.widget_add_habit_hint), 12f, WidgetStyle.argb(p.widgetMuted)))
-            } else {
-                // 顶部：习惯名 + 7 点进度
-                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, (habit.icon ?: "") + habit.name, 13f, WidgetStyle.argb(p.widgetText)))
-                val dates = WeekUtils.dates(LocalDate.now(), WeekUtils.WEEK_START)
-                val checks = repo.checks(from = dates.first().toString(), to = dates.last().toString())
-                    .associateBy { it.habitId to it.date }
-                val skips = repo.skips().map { it.habitId to it.date }.toSet()
-                val today = LocalDate.now().toString()
-                val doneDays = dates.count { d -> (checks[habit.id to d.toString()]?.count ?: 0) > 0 }
-                val dotsRow = RemoteViews(pkg, R.layout.widget_row)
-                repeat(7) { i ->
-                    dotsRow.addView(R.id.row, WeekWidgetProvider.textRv(pkg, "●", 8f,
-                        if (i < doneDays) WidgetStyle.argb(p.primary) else WidgetStyle.argb(p.widgetMuted)))
-                }
-                rv.addView(R.id.widget_root, dotsRow)
-
-                val row = RemoteViews(pkg, R.layout.widget_row)
-                dates.forEach { date ->
-                    val key = habit.id to date.toString()
-                    val count = checks[key]?.count ?: 0
-                    val skipped = key in skips
-                    val done = count > 0 && !skipped
-                    val label = when {
-                        skipped -> "–"
-                        done && repo.prefs.showCountOnWidget && habit.dailyTarget > 1 -> count.toString()
-                        done -> "✓"
-                        else -> ""
-                    }
-                    val outline = if (date.toString() == today) WidgetStyle.argb(p.primary) else WidgetStyle.argb(p.widgetEmpty)
-                    val cell = WidgetStyle.newCell(pkg)
-                    WidgetStyle.styleCell(cell, done, label,
-                        if (done) WidgetStyle.argb(p.widgetDone) else outline,
-                        WidgetStyle.argb(p.widgetCheck))
-                    row.addView(R.id.row, cell)
-                }
-                rv.addView(R.id.widget_root, row)
+                WidgetKit.topBar(rv, context, skin, context.getString(R.string.widget_habit_label), "")
+                rv.removeAllViews(R.id.today_slot)
+                rv.addView(
+                    R.id.today_slot,
+                    WidgetKit.emptyHint(context, skin, context.getString(R.string.widget_add_habit_hint))
+                )
+                return rv
             }
 
-            // 点击组件：给该习惯今日打卡一次，原地刷新，不跳转 App
-            val checkIntent = Intent(context, CheckInReceiver::class.java).apply {
-                action = CheckInReceiver.ACTION_CHECK_IN
-                putExtra(CheckInReceiver.EXTRA_HABIT_ID, habit?.id)
-            }
-            val checkPi = PendingIntent.getBroadcast(
-                context, widgetId * 10 + 1, checkIntent,
+            val dates = WidgetData.weekDates(WeekUtils.weekStart(repo.prefs.weekStart))
+            val counts = WidgetData.weekCounts(repo, dates)
+            val skips = WidgetData.weekSkips(repo, dates)
+            val doneDays = WidgetData.weekDoneDays(habit, dates, counts, skips)
+            val today = LocalDate.now().toString()
+            val todayCount = counts[habit.id to today] ?: 0
+
+            val cycle = PendingIntent.getBroadcast(
+                context,
+                widgetId * 10 + 4,
+                Intent(context, CheckInReceiver::class.java).apply {
+                    action = CheckInReceiver.ACTION_CYCLE_HABIT
+                    putExtra(CheckInReceiver.EXTRA_WIDGET_ID, widgetId)
+                },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            rv.setOnClickPendingIntent(R.id.widget_root, checkPi)
+            rv.setTextViewText(R.id.title, (habit.icon ?: "") + habit.name)
+            rv.setTextColor(R.id.title, skin.title)
+            rv.setTextViewText(R.id.subtitle, "⇄ 本周 $doneDays/${habit.weeklyGoal}")
+            rv.setTextColor(R.id.subtitle, skin.subtitle)
+            rv.setOnClickPendingIntent(R.id.subtitle, cycle)
+            rv.setOnClickPendingIntent(R.id.title, WidgetKit.openApp(context))
+
+            // —— 本周 7 格 ——
+            rv.removeAllViews(R.id.week_row)
+            dates.forEach { date ->
+                val key = habit.id to date.toString()
+                val count = counts[key] ?: 0
+                val click = WidgetKit.checkIn(context, habit.id, date.toString())
+                val cell = when {
+                    key in skips -> WidgetKit.skippedCell(context, skin, click)
+                    count <= 0 -> WidgetKit.emptyCell(context, skin, date.toString() == today, click)
+                    else -> WidgetKit.doneCell(context, skin, WidgetKit.habitTint(habit.color, skin), "✓", click)
+                }
+                rv.addView(R.id.week_row, cell)
+            }
+
+            // —— 今日大按钮 ——
+            val done = todayCount > 0
+            rv.removeAllViews(R.id.today_slot)
+            rv.addView(
+                R.id.today_slot,
+                WidgetKit.todayBar(
+                    ctx = context,
+                    skin = skin,
+                    text = if (done) {
+                        context.getString(R.string.widget_today_done, todayCount, habit.dailyTarget)
+                    } else {
+                        context.getString(R.string.widget_today_check)
+                    },
+                    textColor = if (done) skin.cellMarkOn else skin.accent,
+                    fill = if (done) WidgetKit.habitTint(habit.color, skin) else skin.cellFill,
+                    click = WidgetKit.checkIn(context, habit.id, today)
+                )
+            )
             return rv
         }
+
     }
 }

@@ -29,17 +29,18 @@ class WidgetRedesignTest {
     @Test
     fun `week widget binds every cell to its own check in`() {
         val week = src("widget/WeekWidgetProvider.kt")
-        assertTrue("每个格子绑定自己的习惯+日期", week.contains("WidgetStyle.checkIn(context, habit.id, date.toString())"))
-        assertTrue("格子用统一的 cell 构造", week.contains("WidgetStyle.cell("))
+        assertTrue("每个格子绑定自己的习惯+日期", week.contains("WidgetKit.checkIn(context, habit.id, date.toString())"))
+        assertTrue("完成格", week.contains("WidgetKit.doneCell("))
+        assertTrue("未完成格", week.contains("WidgetKit.emptyCell("))
         assertFalse("根布局不再整块绑打开 App", week.contains("setOnClickPendingIntent(R.id.widget_root"))
-        assertTrue("仅顶栏绑打开 App", week.contains("setOnClickPendingIntent(R.id.top_bar, WidgetStyle.openApp(context))"))
+        assertTrue("顶栏统一走 WidgetKit", week.contains("WidgetKit.topBar("))
     }
 
     @Test
     fun `today widget rows are tappable check ins`() {
         val today = src("widget/TodayWidgetProvider.kt")
-        assertTrue("整行可点", today.contains("row.setOnClickPendingIntent("))
-        assertTrue("点击是今日打卡", today.contains("WidgetStyle.checkIn(context, habit.id, today)"))
+        assertTrue("点格子即可打卡", today.contains("WidgetKit.checkIn(context, habit.id, today)"))
+        assertTrue("行内只有右侧格子可点，不整行劫持", today.contains("WidgetKit.doneCell(") || today.contains("WidgetKit.emptyCell("))
         assertFalse("不再整块绑打开 App", today.contains("setOnClickPendingIntent(R.id.widget_root"))
     }
 
@@ -59,15 +60,15 @@ class WidgetRedesignTest {
 
     @Test
     fun `cells are tinted drawables not bitmaps`() {
-        val style = src("widget/WidgetStyle.kt")
+        val kit = src("widget/WidgetKit.kt")
         // 回归守卫：位图方案会让 RemoteViews 超过 Binder 1MB 上限（8×7 格 ≈1.3MB），
-        // 表现为桌面「加载小组件时出现问题」。格子只允许传颜色 int。
-        assertFalse("不得再用运行时位图", style.contains("setImageViewBitmap"))
-        assertFalse("不再需要位图缓存", style.contains("LruCache"))
-        assertFalse("不再画圆角位图", style.contains("drawRoundRect"))
-        assertTrue("用 drawable 染色", style.contains("\"setColorFilter\""))
-        assertTrue("缺色时隐藏图层", style.contains("setViewVisibility"))
-        assertTrue("构建失败有兜底视图", style.contains("fun fallback("))
+        // 表现为桌面「载入窗口小部件时出现问题」。格子只允许传颜色 int。
+        assertFalse("不得再用运行时位图", kit.contains("setImageViewBitmap"))
+        assertFalse("不再需要位图缓存", kit.contains("LruCache"))
+        assertFalse("不再画圆角位图", kit.contains("drawRoundRect"))
+        assertTrue("用 drawable 染色", kit.contains("\"setColorFilter\""))
+        assertTrue("隐藏用 INVISIBLE 保占位（GONE 会让网格塌陷）", kit.contains("View.INVISIBLE"))
+        assertTrue("构建失败有兜底视图", kit.contains("fun fallback("))
     }
 
     @Test
@@ -80,7 +81,7 @@ class WidgetRedesignTest {
             "widget/ClockWidgetProvider.kt"
         ).forEach { path ->
             val src = src(path)
-            assertTrue("$path 构建失败要兜底", src.contains("WidgetStyle.fallback"))
+            assertTrue("$path 构建失败要兜底", src.contains("WidgetKit.fallback"))
             assertTrue("$path 异常不该冒出去", src.contains("runCatching"))
         }
     }
@@ -88,8 +89,8 @@ class WidgetRedesignTest {
     @Test
     fun `cell layout is a uniform square`() {
         val cell = res("layout/widget_cell.xml")
-        assertTrue("宽度 26dp", cell.contains("android:layout_width=\"26dp\""))
-        assertTrue("高度 26dp", cell.contains("android:layout_height=\"26dp\""))
+        assertTrue("宽度 22dp", cell.contains("android:layout_width=\"22dp\""))
+        assertTrue("高度 22dp", cell.contains("android:layout_height=\"22dp\""))
         assertTrue("实心底图控件", cell.contains("@+id/cell_fill"))
         assertTrue("描边图层控件", cell.contains("@+id/cell_stroke"))
         assertTrue("标记文字控件", cell.contains("@+id/cell_mark"))
@@ -105,9 +106,10 @@ class WidgetRedesignTest {
     fun `declared widget sizes match their content`() {
         val today = res("xml/widget_today_info.xml")
         val week = res("xml/widget_week_info.xml")
-        assertTrue("Today 高度适配 5 行", today.contains("android:minHeight=\"170dp\""))
-        assertTrue("Today 宽度适配格子列", today.contains("android:minWidth=\"250dp\""))
-        assertTrue("Week 高度适配表头+4 行", week.contains("android:minHeight=\"175dp\""))
+        // 尺寸按新布局实测：14dp padding + 20dp 顶栏 + 行高 26dp
+        assertTrue("Today 高度适配 5 行", today.contains("android:minHeight=\"180dp\""))
+        assertTrue("Today 宽度容纳名称+计数+格子", today.contains("android:minWidth=\"260dp\""))
+        assertTrue("Week 高度适配表头+4 行", week.contains("android:minHeight=\"190dp\""))
         assertTrue("Week 宽度容纳 7 格不挤压习惯名", week.contains("android:minWidth=\"300dp\""))
     }
 }

@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  表头右侧占位，与 widget_count 同宽保证列对齐。
-  用空 TextView 而不是 <View>：RemoteViews 只保证支持有限的一组布局类，
-  View 这种基类在部分 ROM/版本上会被 inflate 拒绝。
--->
+<!-- 表头右侧占位，宽度与 widget_count 一致。用 TextView 而不是 <View>：
+     RemoteViews 只保证支持有限的一组布局类。 -->
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="32dp"
+    android:layout_width="30dp"
     android:layout_height="1dp" />

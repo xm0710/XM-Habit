@@ -1,6 +1,7 @@
 package com.xm.habit
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -59,17 +60,17 @@ class WidgetTest {
     fun `Habit and Heatmap widgets check in on tap`() {
         val habit = src("widget/HabitWidgetProvider.kt")
         val heatmap = src("widget/HeatmapWidgetProvider.kt")
-        assertTrue("单习惯组件点击应打卡", habit.contains("CheckInReceiver.ACTION_CHECK_IN"))
-        assertTrue("热力图组件点击应打卡", heatmap.contains("CheckInReceiver.ACTION_CHECK_IN"))
-        assertTrue("打卡后可打开 App", src("widget/CheckInReceiver.kt").contains("EXTRA_OPEN_APP"))
+        assertTrue("单习惯组件点击应打卡", habit.contains("WidgetKit.checkIn("))
+        assertTrue("热力图组件点击应打卡", heatmap.contains("WidgetKit.checkIn("))
+        assertTrue("打卡写操作走 CheckInReceiver", src("widget/CheckInReceiver.kt").contains("cycleCheck"))
     }
 
     @Test
-    fun `Clock widget has six faces and direct check-in`() {
+    fun `Clock widget checks in directly from its rows`() {
         val clock = src("widget/ClockWidgetProvider.kt")
-        assertTrue("时钟应有 6 种表盘", clock.contains("cycleClockFace"))
-        assertTrue("时钟应支持组件内打卡", clock.contains("CheckInReceiver"))
-        assertTrue("应有打卡 receiver", src("widget/CheckInReceiver.kt").contains("cycleCheck"))
+        assertTrue("时钟组件内可直接打卡", clock.contains("WidgetKit.checkIn("))
+        assertTrue("显示 HH:mm", clock.contains("HH:mm"))
+        assertTrue("今日无待办时给一句说明", clock.contains("all_done_today"))
     }
 
     @Test
@@ -91,9 +92,9 @@ class WidgetTest {
     }
 
     @Test
-    fun `clock faces count is six`() {
+    fun `clock shows time in HH mm format`() {
         val clock = src("widget/ClockWidgetProvider.kt")
-        val faceBlock = clock.substringAfter("private val FACES = listOf(").substringBefore(")")
-        assertEquals(6, faceBlock.count { it == '"' } / 2)
+        assertTrue("时间格式 HH:mm", clock.contains("DateTimeFormatter.ofPattern(\"HH:mm\")"))
+        assertFalse("不再维护 6 种字符表盘", clock.contains("private val FACES"))
     }
 }

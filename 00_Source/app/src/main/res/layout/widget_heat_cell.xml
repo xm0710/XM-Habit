@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 热力图单格：16dp，只有色块没有文字。 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/heat_cell"
+    android:layout_width="16dp"
+    android:layout_height="16dp"
+    android:layout_marginEnd="3dp"
+    android:layout_marginBottom="3dp">
+
+    <ImageView
+        android:id="@+id/heat_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_heat_fill" />
+</FrameLayout>
