@@ -53,7 +53,7 @@ class FourThemesTest {
         assertTrue(File(moduleRoot, "src/main/res/drawable/widget_cell_filled.xml").exists())
         assertTrue(File(moduleRoot, "src/main/res/drawable/widget_cell_outline.xml").exists())
         val filled = res("drawable/widget_cell_filled.xml")
-        assertTrue("大圆角", filled.contains("radius=\"12dp\""))
+        assertTrue("圆角与 App 内格子一致", filled.contains("radius=\"8dp\""))
         assertTrue("实心", filled.contains("<solid"))
         val outline = res("drawable/widget_cell_outline.xml")
         assertTrue("空心描边", outline.contains("<stroke"))
@@ -97,9 +97,12 @@ class FourThemesTest {
     }
 
     @Test
-    fun `version is v1_14_0`() {
+    fun `version code never goes backwards`() {
         val gradle = File(moduleRoot, "build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 12"))
-        assertTrue(gradle.contains("versionName = \"1.16.0 beta 3\""))
+        val code = Regex("""versionCode = (\d+)""").find(gradle)?.groupValues?.get(1)?.toInt()
+        assertTrue("versionCode 必须是数字", code != null)
+        // 已发布的 beta4 是 13；只守"不回退"，不锁具体号，免得每版都改测试
+        assertTrue("versionCode 不得低于已发布版本（13）", (code ?: 0) >= 13)
+        assertTrue("未定稿前必须是 beta 命名", gradle.contains("beta"))
     }
 }

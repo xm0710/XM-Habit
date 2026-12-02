@@ -18,9 +18,15 @@ import java.time.LocalDate
 class HabitWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val repo = Repository(context)
+        val repo = runCatching { Repository(context) }.getOrNull()
+        val msg = context.getString(R.string.widget_load_failed)
         ids.forEach { id ->
-            manager.updateAppWidget(id, build(context, repo, id))
+            val rv = if (repo == null) {
+                WidgetStyle.fallback(context, msg)
+            } else {
+                runCatching { build(context, repo, id) }.getOrElse { WidgetStyle.fallback(context, msg) }
+            }
+            manager.updateAppWidget(id, rv)
         }
     }
 

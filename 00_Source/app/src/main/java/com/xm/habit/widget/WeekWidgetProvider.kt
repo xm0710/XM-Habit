@@ -17,8 +17,17 @@ import java.time.LocalDate
  */
 class WeekWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val repo = Repository(context)
-        ids.forEach { manager.updateAppWidget(it, build(context, repo)) }
+        // 任何一环抛异常，桌面都会显示系统级的「加载小组件时出现问题」。统一兜底成一段文字。
+        val repo = runCatching { Repository(context) }.getOrNull()
+        val msg = context.getString(R.string.widget_load_failed)
+        ids.forEach { id ->
+            val rv = if (repo == null) {
+                WidgetStyle.fallback(context, msg)
+            } else {
+                runCatching { build(context, repo) }.getOrElse { WidgetStyle.fallback(context, msg) }
+            }
+            manager.updateAppWidget(id, rv)
+        }
     }
 
     companion object {

@@ -3,13 +3,9 @@ package com.xm.habit.widget
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
-import android.util.LruCache
 import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.ui.graphics.toArgb
 import com.xm.habit.R
@@ -22,65 +18,31 @@ import java.time.LocalDate
 /**
  * 小组件视觉层：统一圆角格子、文字样式与点击动作。
  *
- * 圆角：RemoteViews 无法给 TextView 背景动态着色并保留圆角（setColorFilter 只对
- * ImageView 生效）。这里改用「ImageView + 运行时生成的圆角位图」，颜色任意、
- * 圆角保留、API 24 起全兼容，位图按尺寸+配色缓存。
+ * **格子不上位图。** 早先的实现用「ImageView + 运行时生成的圆角位图」来保留圆角，
+ * 但 RemoteViews 走 Binder 事务（上限 1MB）：每格一张 78×78 ARGB 位图约 24KB，
+ * 8 行 × 7 天 = 56 格 ≈ 1.3MB，直接抛 TransactionTooLargeException，
+ * 桌面就显示「加载小组件时出现问题」。习惯越多越必崩。
+ *
+ * 现在改成「静态圆角 drawable + setColorFilter 染色」：颜色只传一个 int，
+ * 传输量与格子数量无关，圆角也照样保留。
  *
  * 逐格点击：每个格子是独立子 RemoteViews，在 addView 之前调用它自己的
  * setOnClickPendingIntent，动作只作用于该子视图树，不会互相覆盖。
  */
 object WidgetStyle {
 
-    /** 格子边长（dp），需与 widget_cell.xml 保持一致。 */
-    const val CELL_DP = 26
-
-    private val bitmapCache = LruCache<String, Bitmap>(96)
-
     fun currentPalette(repo: Repository): Palette = palette(repo.prefs.theme)
 
     fun argb(color: androidx.compose.ui.graphics.Color): Int = color.toArgb()
 
-    // ---------- 位图 ----------
+    // ---------- 组件块 ----------
 
     /**
-     * 圆角矩形位图。
+     * 一个格子：圆角底 + 居中标记 + 该格自己的点击动作。
+     *
      * @param fill 填充色，null 表示不填充
      * @param stroke 描边色，null 表示无描边
      */
-    fun cellBitmap(ctx: Context, fill: Int?, stroke: Int?, sizeDp: Int = CELL_DP): Bitmap {
-        val key = "$sizeDp|${fill ?: -1}|${stroke ?: -1}"
-        bitmapCache.get(key)?.let { return it }
-
-        val density = ctx.resources.displayMetrics.density
-        val px = (sizeDp * density).toInt().coerceAtLeast(8)
-        val radius = 7f * density
-        val strokePx = 1.5f * density
-
-        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val inset = strokePx / 2f
-        val rect = RectF(inset, inset, px - inset, px - inset)
-
-        if (fill != null) {
-            canvas.drawRoundRect(rect, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = fill
-                style = Paint.Style.FILL
-            })
-        }
-        if (stroke != null) {
-            canvas.drawRoundRect(rect, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = stroke
-                style = Paint.Style.STROKE
-                strokeWidth = strokePx
-            })
-        }
-        bitmapCache.put(key, bmp)
-        return bmp
-    }
-
-    // ---------- 组件块 ----------
-
-    /** 一个格子：圆角底 + 居中标记 + 该格自己的点击动作。 */
     fun cell(
         ctx: Context,
         mark: String,
@@ -89,11 +51,23 @@ object WidgetStyle {
         stroke: Int?,
         click: PendingIntent? = null
     ): RemoteViews = RemoteViews(ctx.packageName, R.layout.widget_cell).apply {
-        setImageViewBitmap(R.id.cell_bg, cellBitmap(ctx, fill, stroke))
         setTextViewText(R.id.cell_mark, mark)
         setTextColor(R.id.cell_mark, markColor)
         setTextViewTextSize(R.id.cell_mark, TypedValue.COMPLEX_UNIT_SP, 14f)
+        tintLayer(R.id.cell_fill, fill)
+        tintLayer(R.id.cell_stroke, stroke)
         if (click != null) setOnClickPendingIntent(R.id.cell_root, click)
+    }
+
+    /** 给圆角 drawable 染色；颜色为 null 时直接隐藏该层。 */
+    private fun RemoteViews.tintLayer(viewId: Int, color: Int?) {
+        if (color == null) {
+            setViewVisibility(viewId, View.GONE)
+            return
+        }
+        setViewVisibility(viewId, View.VISIBLE)
+        // setColorFilter(int) 只对 ImageView 生效，圆角形状由 drawable 保留
+        setInt(viewId, "setColorFilter", color)
     }
 
     /** 表头星期标签（与格子同宽，保证纵向对齐）。 */
@@ -126,6 +100,19 @@ object WidgetStyle {
             setTextViewText(R.id.name, name)
             setTextColor(R.id.name, color)
             setTextViewTextSize(R.id.name, TypedValue.COMPLEX_UNIT_SP, sizeSp)
+        }
+
+    /**
+     * 兜底视图：构建失败时用它替换，避免桌面出现系统级的「加载不出来」错误块。
+     * 只用最轻的纯文字布局，保证任何情况下都能 inflate。
+     */
+    fun fallback(ctx: Context, message: String): RemoteViews =
+        RemoteViews(ctx.packageName, R.layout.widget_text).apply {
+            setTextViewText(R.id.text, message)
+            setTextColor(R.id.text, 0xFF8A8A8A.toInt())
+            setTextViewTextSize(R.id.text, TypedValue.COMPLEX_UNIT_SP, 12f)
+            // 兜底视图也要能点开 App，否则用户只能长按删除
+            setOnClickPendingIntent(R.id.text, openApp(ctx))
         }
 
     // ---------- 点击动作 ----------

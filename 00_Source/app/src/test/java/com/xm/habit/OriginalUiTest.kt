@@ -79,9 +79,9 @@ class OriginalUiTest {
     }
 
     @Test
-    fun `version bumped to v1_14_0`() {
+    fun `version is declared in build config`() {
         val gradle = File(moduleRoot, "build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 12"))
-        assertTrue(gradle.contains("versionName = \"1.16.0 beta 3\""))
+        assertTrue("声明 versionCode", Regex("""versionCode = \d+""").containsMatchIn(gradle))
+        assertTrue("声明 versionName", Regex("""versionName = ".+"""").containsMatchIn(gradle))
     }
 }

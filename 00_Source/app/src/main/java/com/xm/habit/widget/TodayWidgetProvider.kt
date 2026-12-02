@@ -15,8 +15,17 @@ import java.time.LocalDate
  */
 class TodayWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val repo = Repository(context)
-        ids.forEach { manager.updateAppWidget(it, build(context, repo)) }
+        // 同 WeekWidgetProvider：构建失败也要给出可看的兜底视图，而不是系统错误块
+        val repo = runCatching { Repository(context) }.getOrNull()
+        val msg = context.getString(R.string.widget_load_failed)
+        ids.forEach { id ->
+            val rv = if (repo == null) {
+                WidgetStyle.fallback(context, msg)
+            } else {
+                runCatching { build(context, repo) }.getOrElse { WidgetStyle.fallback(context, msg) }
+            }
+            manager.updateAppWidget(id, rv)
+        }
     }
 
     companion object {

@@ -98,9 +98,15 @@
             </intent-filter>
         </activity-alias>
 
+        <!--
+          桌面组件必须 exported="true"：更新广播由桌面/系统进程投递，若声明为 false，
+          部分国产 ROM 的桌面发不出 APPWIDGET_UPDATE，组件添加后永远是空白，
+          或者升级后停在「加载小组件时出现问题」。打卡等写操作仍由下面 exported="false"
+          的 CheckInReceiver 承担，对外只暴露"刷新显示"这一件事。
+        -->
         <receiver
             android:name=".widget.WeekWidgetProvider"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/widget_week_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -112,7 +118,7 @@
 
         <receiver
             android:name=".widget.TodayWidgetProvider"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/widget_today_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -124,7 +130,7 @@
 
         <receiver
             android:name=".widget.HabitWidgetProvider"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/widget_habit_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -136,7 +142,7 @@
 
         <receiver
             android:name=".widget.HeatmapWidgetProvider"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/widget_heatmap_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -148,7 +154,7 @@
 
         <receiver
             android:name=".widget.ClockWidgetProvider"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/widget_clock_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

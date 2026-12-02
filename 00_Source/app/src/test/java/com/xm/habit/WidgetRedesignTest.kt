@@ -58,11 +58,31 @@ class WidgetRedesignTest {
     }
 
     @Test
-    fun `cells are rendered as rounded bitmaps`() {
+    fun `cells are tinted drawables not bitmaps`() {
         val style = src("widget/WidgetStyle.kt")
-        assertTrue("运行时生成圆角位图", style.contains("drawRoundRect"))
-        assertTrue("位图贴到 ImageView", style.contains("setImageViewBitmap"))
-        assertTrue("位图按配色缓存", style.contains("LruCache"))
+        // 回归守卫：位图方案会让 RemoteViews 超过 Binder 1MB 上限（8×7 格 ≈1.3MB），
+        // 表现为桌面「加载小组件时出现问题」。格子只允许传颜色 int。
+        assertFalse("不得再用运行时位图", style.contains("setImageViewBitmap"))
+        assertFalse("不再需要位图缓存", style.contains("LruCache"))
+        assertFalse("不再画圆角位图", style.contains("drawRoundRect"))
+        assertTrue("用 drawable 染色", style.contains("\"setColorFilter\""))
+        assertTrue("缺色时隐藏图层", style.contains("setViewVisibility"))
+        assertTrue("构建失败有兜底视图", style.contains("fun fallback("))
+    }
+
+    @Test
+    fun `every provider falls back instead of showing a broken widget`() {
+        listOf(
+            "widget/WeekWidgetProvider.kt",
+            "widget/TodayWidgetProvider.kt",
+            "widget/HabitWidgetProvider.kt",
+            "widget/HeatmapWidgetProvider.kt",
+            "widget/ClockWidgetProvider.kt"
+        ).forEach { path ->
+            val src = src(path)
+            assertTrue("$path 构建失败要兜底", src.contains("WidgetStyle.fallback"))
+            assertTrue("$path 异常不该冒出去", src.contains("runCatching"))
+        }
     }
 
     @Test
@@ -70,7 +90,8 @@ class WidgetRedesignTest {
         val cell = res("layout/widget_cell.xml")
         assertTrue("宽度 26dp", cell.contains("android:layout_width=\"26dp\""))
         assertTrue("高度 26dp", cell.contains("android:layout_height=\"26dp\""))
-        assertTrue("圆角底图控件", cell.contains("@+id/cell_bg"))
+        assertTrue("实心底图控件", cell.contains("@+id/cell_fill"))
+        assertTrue("描边图层控件", cell.contains("@+id/cell_stroke"))
         assertTrue("标记文字控件", cell.contains("@+id/cell_mark"))
     }
 

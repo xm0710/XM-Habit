@@ -18,8 +18,16 @@ import java.time.format.DateTimeFormatter
 class ClockWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val repo = Repository(context)
-        ids.forEach { id -> manager.updateAppWidget(id, build(context, repo, id)) }
+        val repo = runCatching { Repository(context) }.getOrNull()
+        val msg = context.getString(R.string.widget_load_failed)
+        ids.forEach { id ->
+            val rv = if (repo == null) {
+                WidgetStyle.fallback(context, msg)
+            } else {
+                runCatching { build(context, repo, id) }.getOrElse { WidgetStyle.fallback(context, msg) }
+            }
+            manager.updateAppWidget(id, rv)
+        }
     }
 
     companion object {
@@ -102,7 +110,10 @@ class ClockWidgetProvider : AppWidgetProvider() {
                 WidgetConfig.cycleClockFace(context, widgetId)
                 val repo = Repository(context)
                 val manager = AppWidgetManager.getInstance(context)
-                manager.updateAppWidget(widgetId, build(context, repo, widgetId))
+                // 切换表盘同样要兜底，否则一次失败会让组件永久停在错误块
+                val rv = runCatching { build(context, repo, widgetId) }
+                    .getOrElse { WidgetStyle.fallback(context, context.getString(R.string.widget_load_failed)) }
+                manager.updateAppWidget(widgetId, rv)
                 return
             }
         }
