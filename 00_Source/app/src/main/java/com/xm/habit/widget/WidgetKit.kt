@@ -86,10 +86,12 @@ object WidgetKit {
                     setInt(R.id.card_bg, "setColorFilter", skin.card)
                 }
                 "frosted" -> {
-                    // 磨砂玻璃：半透明卡底（alpha 在 drawable 里），染色后壁纸能透过来，参考澎湃 OS4
+                    // 磨砂玻璃：半透明卡底（alpha 在 drawable 里），染色后壁纸能透过来，参考澎湃 OS4。
+                    // 描边不画：实机磨砂卡片没有描边，白雾本身自带边界，加了反而显脏。
                     setViewVisibility(R.id.card_bg, View.VISIBLE)
                     setImageViewResource(R.id.card_bg, R.drawable.widget_card_frosted)
                     setInt(R.id.card_bg, "setColorFilter", skin.card)
+                    setColorLayer(this, R.id.card_stroke, null)
                 }
                 else -> {
                     // 显式切回纯色底：桌面会复用视图树、布局不变就不重新 inflate，

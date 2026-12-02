@@ -4,11 +4,14 @@
 
   alpha 必须写在 drawable 上而不是染色色值里：
   setColorFilter 的 SRC_IN 会把「色值 alpha × drawable alpha」相乘，
-  实心白 shape 染任何色都得到不透明卡底。这里用 60% 白，
-  染主题色后得到 60% 的主题卡底 —— 桌面壁纸隐约透出，就是磨砂玻璃的手感。
+  实心白 shape 染任何色都得到不透明卡底。
+
+  透明度对照过澎湃 OS4 的实机效果：壁纸透出约 25%、整体是一层白雾
+  （猫的黑色轮廓透过白雾变成浅灰，而不是 60% 半透明那种「看得见底色」）。
+  所以这里用 75% 白 —— 比最初的 60% 更雾更亮，染主题色后同样保持暖白雾感。
 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <corners android:radius="20dp" />
-    <solid android:color="#99FFFFFF" />
+    <solid android:color="#BFFFFFFF" />
 </shape>

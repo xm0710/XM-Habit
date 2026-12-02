@@ -87,7 +87,7 @@ class InAppUpdateAndWidgetStyleTest {
         val frosted = File(moduleRoot, "src/main/res/drawable/widget_card_frosted.xml")
         assertTrue("磨砂玻璃 drawable 存在", frosted.exists())
         // 半透明是磨砂的核心：alpha 99（60%）让壁纸透出
-        assertTrue("磨砂必须半透明", frosted.readText().contains("#99FFFFFF"))
+        assertTrue("磨砂必须半透明（75% 白雾，对照澎湃 OS4 实机）", frosted.readText().contains("#BFFFFFFF"))
         val blur = File(moduleRoot, "src/main/res/drawable/widget_card_blur.xml")
         assertTrue("高斯模糊 drawable 存在", blur.exists())
         assertTrue("模糊层是径向渐变光斑", blur.readText().contains("android:type=\"radial\""))
