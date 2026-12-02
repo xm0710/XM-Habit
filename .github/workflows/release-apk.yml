@@ -71,7 +71,9 @@ jobs:
             fi
 
             # ── 第二段：本版完整说明，来自 02_Output/v<tag>-changes.md ──
-            CHANGES="02_Output/v${TAG}-changes.md"
+            # TAG 本身已带 v 前缀（v1.16.0-beta11），changes.md 文件名也是 v1.16.0-beta11-changes.md。
+            # 千万别写成 v${TAG}，那会拼出 vv1.16.0-beta11。
+            CHANGES="02_Output/${TAG}-changes.md"
             if [ -f "$CHANGES" ]; then
               # 去掉文件里的一级标题（Release 标题已经显示了版本号）
               sed '1{/^# /d;}' "$CHANGES"
