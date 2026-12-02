@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  组件背景 · 磨砂玻璃（参考澎湃 OS4 的半透明卡片）。
+
+  alpha 必须写在 drawable 上而不是染色色值里：
+  setColorFilter 的 SRC_IN 会把「色值 alpha × drawable alpha」相乘，
+  实心白 shape 染任何色都得到不透明卡底。这里用 60% 白，
+  染主题色后得到 60% 的主题卡底 —— 桌面壁纸隐约透出，就是磨砂玻璃的手感。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="20dp" />
+    <solid android:color="#99FFFFFF" />
+</shape>

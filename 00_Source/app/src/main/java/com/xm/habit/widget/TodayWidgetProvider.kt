@@ -57,8 +57,11 @@ class TodayWidgetProvider : AppWidgetProvider() {
             val counts = WidgetData.todayCounts(repo)
             val skipped = WidgetData.todaySkips(repo)
             val all = repo.habits(false).filter { it.id !in skipped }
+            // 行数估算要把行间空隙算进去：宽松档每行多占 7dp，不算的话末行会被裁掉
             val rows = WidgetKit.visibleRows(
-                context, widgetId, RESERVED_DP, ROW_DP, FALLBACK_HEIGHT_DP
+                context, widgetId, RESERVED_DP,
+                ROW_DP + skin.spacingScale.toInt().coerceAtLeast(0),
+                FALLBACK_HEIGHT_DP
             ).coerceAtMost(MAX_ROWS)
             val habits = all.take(rows)
             val done = habits.count { (counts[it.id] ?: 0) > 0 }
@@ -78,10 +81,10 @@ class TodayWidgetProvider : AppWidgetProvider() {
                 return rv
             }
 
-            habits.forEach { habit ->
+            habits.forEachIndexed { idx, habit ->
                 val count = counts[habit.id] ?: 0
                 val click = WidgetKit.checkIn(context, habit.id, today)
-                val row = WidgetKit.rowAnchor(context, (habit.icon ?: "") + habit.name, 12f, skin.body)
+                val row = WidgetKit.rowAnchor(context, (habit.icon ?: "") + habit.name, 12f, skin.body, skin)
                 row.addView(R.id.row, WidgetKit.countText(context, "$count/${habit.dailyTarget}", skin.subtitle))
                 row.addView(
                     R.id.row,
@@ -97,6 +100,10 @@ class TodayWidgetProvider : AppWidgetProvider() {
                     }
                 )
                 rv.addView(R.id.list_container, row)
+                // 行间距由「间距设置」控制；最后一行后面不加，避免底部多出一截
+                if (idx != habits.lastIndex) {
+                    rv.addView(R.id.list_container, WidgetKit.rowGap(context, skin))
+                }
             }
 
             if (all.size > habits.size) {

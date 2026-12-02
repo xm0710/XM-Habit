@@ -90,10 +90,8 @@ internal class WeekRowFactory(private val ctx: Context) : RemoteViewsService.Rem
         val s = skin ?: return RemoteViews(ctx.packageName, R.layout.widget_empty)
 
         val rv = RemoteViews(ctx.packageName, R.layout.widget_week_row)
-        rv.setTextViewText(R.id.name, row.name)
-        rv.setTextColor(R.id.name, s.body)
-        rv.setTextViewText(R.id.count, "${row.doneDays}/${row.goal}")
-        rv.setTextColor(R.id.count, s.subtitle)
+        WidgetKit.textWithScale(rv, R.id.name, row.name, s.body, 12f, s)
+        WidgetKit.textWithScale(rv, R.id.count, "${row.doneDays}/${row.goal}", s.subtitle, 11f, s)
 
         for (i in 0..6) {
             WidgetKit.paintDay(

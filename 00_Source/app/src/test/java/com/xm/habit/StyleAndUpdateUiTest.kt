@@ -79,7 +79,12 @@ class StyleAndUpdateUiTest {
         assertTrue("网络权限", manifest.contains("android.permission.INTERNET"))
         assertTrue("更新源配置", src("data/Prefs.kt").contains("updateRepo"))
         assertTrue("检查逻辑", src("domain/UpdateChecker.kt").contains("parseRelease"))
-        assertTrue("下载逻辑", src("util/UpdateDownloader.kt").contains("DownloadManager"))
+        // 应用内更新：PackageInstaller 直接装，不再把用户推向浏览器/下载目录
+        val downloader = src("util/UpdateDownloader.kt")
+        assertTrue("应用内安装走 PackageInstaller", downloader.contains("PackageInstaller"))
+        assertTrue("安装前检查未知应用授权", downloader.contains("canRequestPackageInstalls"))
+        assertFalse("不得再用系统下载器甩链接", downloader.contains("DownloadManager"))
+        assertTrue("清单声明安装权限", manifest.contains("REQUEST_INSTALL_PACKAGES"))
         val settings = src("ui/SettingsScreen.kt")
         assertTrue("设置页入口", settings.contains("SUB_UPDATE"))
         assertTrue("更新面板", settings.contains("UpdatePanel(repo)"))

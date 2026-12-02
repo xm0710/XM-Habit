@@ -51,18 +51,82 @@ object WidgetKit {
     const val CELL_DP = 22
     const val CELL_GAP_DP = 4
 
-    fun skin(repo: Repository): WidgetSkin = WidgetSkin.of(palette(repo.prefs.theme))
+    fun skin(repo: Repository): WidgetSkin {
+        val p = palette(repo.prefs.theme)
+        val fontScale = when (repo.prefs.widgetFont) {
+            "small" -> 0.85f
+            "large" -> 1.2f
+            else -> 1f
+        }
+        val spacingScale = when (repo.prefs.widgetSpacing) {
+            "compact" -> 0f
+            "loose" -> 7f
+            else -> 3f
+        }
+        return WidgetSkin.of(
+            p,
+            bgMode = repo.prefs.widgetBg,
+            fontScale = fontScale,
+            spacingScale = spacingScale
+        )
+    }
 
     fun argb(color: androidx.compose.ui.graphics.Color): Int = color.toArgb()
 
     // ---------- 外壳 ----------
 
-    /** 建一个组件视图并染好卡片底色与描边。 */
+    /** 建一个组件视图并按用户选择的背景模式染卡片底色与描边。 */
     fun shell(ctx: Context, layout: Int, skin: WidgetSkin): RemoteViews =
         RemoteViews(ctx.packageName, layout).apply {
-            setColorLayer(this, R.id.card_bg, skin.card)
+            when (skin.bgMode) {
+                "blur" -> {
+                    // 高斯模糊：柔和光斑渐变层，染色后变成主题色系的模糊背景
+                    setViewVisibility(R.id.card_bg, View.VISIBLE)
+                    setImageViewResource(R.id.card_bg, R.drawable.widget_card_blur)
+                    setInt(R.id.card_bg, "setColorFilter", skin.card)
+                }
+                "frosted" -> {
+                    // 磨砂玻璃：半透明卡底（alpha 在 drawable 里），染色后壁纸能透过来，参考澎湃 OS4
+                    setViewVisibility(R.id.card_bg, View.VISIBLE)
+                    setImageViewResource(R.id.card_bg, R.drawable.widget_card_frosted)
+                    setInt(R.id.card_bg, "setColorFilter", skin.card)
+                }
+                else -> {
+                    // 显式切回纯色底：桌面会复用视图树、布局不变就不重新 inflate，
+                    // 从 blur/frosted 切回 solid 时若只染色，上一模式的 drawable 会残留
+                    setImageViewResource(R.id.card_bg, R.drawable.widget_card_fill)
+                    setInt(R.id.card_bg, "setColorFilter", skin.card)
+                }
+            }
             setColorLayer(this, R.id.card_stroke, skin.cardStroke)
         }
+
+    /**
+     * 写一段受「字号设置」控制的文本。
+     *
+     * fontScale = 1 时不动字号（保留布局 XML 的原值）；非 1 时用运行时字号覆盖，
+     * setTextViewTextSize 是 API 28+ 的方法，低版本设备静默忽略保留默认。
+     */
+    fun textWithScale(
+        rv: RemoteViews,
+        viewId: Int,
+        text: String,
+        color: Int,
+        baseSp: Float,
+        skin: WidgetSkin
+    ) {
+        rv.setTextViewText(viewId, text)
+        rv.setTextColor(viewId, color)
+        if (skin.fontScale != 1f) {
+            runCatching {
+                rv.setTextViewTextSize(viewId, TypedValue.COMPLEX_UNIT_SP, baseSp * skin.fontScale)
+            }
+        }
+    }
+
+    /** 行间距（dp）：由 spacing 设置直接给出，compact=0 / normal=3 / loose=7。 */
+    fun rowGapPx(ctx: Context, skin: WidgetSkin): Int =
+        (skin.spacingScale * ctx.resources.displayMetrics.density).toInt()
 
     /** 顶栏：左标题、右副标题，整条点击进 App。 */
     fun topBar(
@@ -73,10 +137,8 @@ object WidgetKit {
         subtitle: String,
         click: PendingIntent? = null
     ) {
-        rv.setTextViewText(R.id.title, title)
-        rv.setTextColor(R.id.title, skin.title)
-        rv.setTextViewText(R.id.subtitle, subtitle)
-        rv.setTextColor(R.id.subtitle, skin.subtitle)
+        textWithScale(rv, R.id.title, title, skin.title, 12f, skin)
+        textWithScale(rv, R.id.subtitle, subtitle, skin.subtitle, 11f, skin)
         rv.setOnClickPendingIntent(R.id.top_bar, click ?: openApp(ctx))
     }
 
@@ -249,8 +311,12 @@ object WidgetKit {
     /** 星期表头，与格子行同构所以天然对齐；今天用主色突出。 */
     fun paintHead(rv: RemoteViews, labels: List<String>, todayIndex: Int, skin: WidgetSkin) {
         for (i in 0..6) {
-            rv.setTextViewText(HEAD_LABEL[i], labels.getOrElse(i) { "" }.take(2))
-            rv.setTextColor(HEAD_LABEL[i], if (i == todayIndex) skin.accent else skin.subtitle)
+            textWithScale(
+                rv, HEAD_LABEL[i],
+                labels.getOrElse(i) { "" }.take(2),
+                if (i == todayIndex) skin.accent else skin.subtitle,
+                9f, skin
+            )
         }
     }
 
@@ -341,19 +407,31 @@ object WidgetKit {
 
     fun spacer(ctx: Context): RemoteViews = RemoteViews(ctx.packageName, R.layout.widget_spacer)
 
-    /** 行首：名称占满剩余宽度（weight=1），后续格子自然靠右。 */
-    fun rowAnchor(ctx: Context, name: String, sizeSp: Float, color: Int): RemoteViews =
+    /** 行首：名称占满剩余宽度（weight=1），后续格子自然靠右。字号随设置缩放。 */
+    fun rowAnchor(ctx: Context, name: String, sizeSp: Float, color: Int, skin: WidgetSkin? = null): RemoteViews =
         RemoteViews(ctx.packageName, R.layout.widget_row_anchor).apply {
             setTextViewText(R.id.name, name)
             setTextColor(R.id.name, color)
-            setTextViewTextSize(R.id.name, TypedValue.COMPLEX_UNIT_SP, sizeSp)
+            setTextViewTextSize(R.id.name, TypedValue.COMPLEX_UNIT_SP, sizeSp * (skin?.fontScale ?: 1f))
         }
 
-    fun textBlock(ctx: Context, text: String, sizeSp: Float, color: Int): RemoteViews =
+    fun textBlock(ctx: Context, text: String, sizeSp: Float, color: Int, skin: WidgetSkin? = null): RemoteViews =
         RemoteViews(ctx.packageName, R.layout.widget_text).apply {
             setTextViewText(R.id.text, text)
             setTextColor(R.id.text, color)
-            setTextViewTextSize(R.id.text, TypedValue.COMPLEX_UNIT_SP, sizeSp)
+            setTextViewTextSize(R.id.text, TypedValue.COMPLEX_UNIT_SP, sizeSp * (skin?.fontScale ?: 1f))
+        }
+
+    /**
+     * 行间空隙：高度由「间距设置」运行时指定。
+     * setViewLayoutHeight 是 API 31+ 的方法，低版本抛异常，
+     * 捕获后保留布局 XML 里的 3dp 默认值。
+     */
+    fun rowGap(ctx: Context, skin: WidgetSkin): RemoteViews =
+        RemoteViews(ctx.packageName, R.layout.widget_row_gap).apply {
+            runCatching {
+                setViewLayoutHeight(R.id.row_gap, skin.spacingScale, TypedValue.COMPLEX_UNIT_DIP)
+            }
         }
 
     fun divider(ctx: Context, skin: WidgetSkin): RemoteViews =

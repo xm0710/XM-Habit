@@ -79,17 +79,20 @@ class ClockWidgetProvider : AppWidgetProvider() {
             if (open.isEmpty()) {
                 rv.addView(
                     R.id.list_container,
-                    WidgetKit.textBlock(context, context.getString(R.string.all_done_today), 12f, skin.subtitle)
+                    WidgetKit.textBlock(context, context.getString(R.string.all_done_today), 12f, skin.subtitle, skin)
                 )
                 return rv
             }
 
-            open.forEach { habit ->
+            open.forEachIndexed { idx, habit ->
                 val click = WidgetKit.checkIn(context, habit.id, today.toString())
-                val row = WidgetKit.rowAnchor(context, (habit.icon ?: "○") + " " + habit.name, 12f, skin.body)
+                val row = WidgetKit.rowAnchor(context, (habit.icon ?: "○") + " " + habit.name, 12f, skin.body, skin)
                 row.addView(R.id.row, WidgetKit.emptyCell(context, skin, isToday = false, click = click))
                 row.setOnClickPendingIntent(R.id.row, click)
                 rv.addView(R.id.list_container, row)
+                if (idx != open.lastIndex) {
+                    rv.addView(R.id.list_container, WidgetKit.rowGap(context, skin))
+                }
             }
             return rv
         }

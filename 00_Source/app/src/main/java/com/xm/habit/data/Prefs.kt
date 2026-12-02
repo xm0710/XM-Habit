@@ -71,6 +71,31 @@ class Prefs(context: Context) {
         get() = sp.getString("widget_theme_mode", "system") ?: "system"
         set(value) = sp.edit().putString("widget_theme_mode", value).apply()
 
+    /** 启动时自动检查新版本，发现更新弹窗提醒；设置里可关。 */
+    var autoCheckUpdate: Boolean
+        get() = sp.getBoolean("auto_check_update", true)
+        set(value) = sp.edit().putBoolean("auto_check_update", value).apply()
+
+    /** 最近一次弹窗提醒过的版本 tag：防止每次启动重复弹同一个版本。 */
+    var notifiedVersion: String
+        get() = sp.getString("notified_version", "") ?: ""
+        set(value) = sp.edit().putString("notified_version", value).apply()
+
+    /** 小组件背景：solid 纯色 / blur 高斯模糊 / frosted 磨砂玻璃（壁纸透出）。 */
+    var widgetBg: String
+        get() = sp.getString("widget_bg", "solid") ?: "solid"
+        set(value) = sp.edit().putString("widget_bg", value).apply()
+
+    /** 小组件字号：small / normal / large。 */
+    var widgetFont: String
+        get() = sp.getString("widget_font", "normal") ?: "normal"
+        set(value) = sp.edit().putString("widget_font", value).apply()
+
+    /** 小组件行间距：compact / normal / loose。 */
+    var widgetSpacing: String
+        get() = sp.getString("widget_spacing", "normal") ?: "normal"
+        set(value) = sp.edit().putString("widget_spacing", value).apply()
+
     fun all(): Map<String, String> = sp.all.mapValues { it.value.toString() }
 
     /**
@@ -84,7 +109,8 @@ class Prefs(context: Context) {
     fun applyAll(values: Map<String, String>) {
         val intKeys = setOf("appAlias")
         val boolKeys = setOf(
-            "onboarding_done", "reminders_enabled", "widget_show_count", "focus_pin_enabled"
+            "onboarding_done", "reminders_enabled", "widget_show_count", "focus_pin_enabled",
+            "auto_check_update"
         )
         val editor = sp.edit().clear()
         values.forEach { (k, v) ->

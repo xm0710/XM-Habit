@@ -37,10 +37,21 @@ data class WidgetSkin(
     val cellMarkOn: Int,
     val divider: Int,
     /** 热力 5 级：0 = 无记录 */
-    val heat: IntArray
+    val heat: IntArray,
+    /** 背景模式：solid 纯色 / blur 高斯模糊 / frosted 磨砂玻璃 */
+    val bgMode: String = "solid",
+    /** 字号缩放（1f = 布局 XML 默认值）；运行时经 setTextViewTextSize 应用。 */
+    val fontScale: Float = 1f,
+    /** 行间距缩放（1f = 默认行距）。 */
+    val spacingScale: Float = 1f
 ) {
     companion object {
-        fun of(p: Palette): WidgetSkin {
+        fun of(
+            p: Palette,
+            bgMode: String = "solid",
+            fontScale: Float = 1f,
+            spacingScale: Float = 1f
+        ): WidgetSkin {
             val bg = p.surface.toArgb()
             val on = p.onSurface.toArgb()
             val muted = p.onSurfaceMuted.toArgb()
@@ -66,7 +77,10 @@ data class WidgetSkin(
                     mix(bg, accent, 0.55f),
                     mix(bg, accent, 0.78f),
                     accent
-                )
+                ),
+                bgMode = bgMode,
+                fontScale = fontScale,
+                spacingScale = spacingScale
             )
         }
 

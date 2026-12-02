@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  组件背景 · 高斯模糊。
+
+  RemoteViews 不能传运行时位图（Binder 1MB 上限，见 WidgetKit 头注释），
+  也拿不到「模糊后的桌面壁纸」，所以用 XML 图层模拟模糊感：
+  60% 半透明底 + 三团大半径径向渐变柔光斑。拉伸到组件尺寸后光斑边缘
+  完全糊开，视觉上就是一张「模糊背景」。染色后光斑会带上主题色，
+  每套主题自动协调，无需另出深浅两版。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 底：与磨砂同源的半透明白，染色后 = 60% 主题卡底 -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="20dp" />
+            <solid android:color="#99FFFFFF" />
+        </shape>
+    </item>
+    <!-- 左上柔光斑 -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="20dp" />
+            <gradient
+                android:type="radial"
+                android:centerX="0.18"
+                android:centerY="0.22"
+                android:gradientRadius="0.62"
+                android:startColor="#59B9D7EF"
+                android:centerColor="#2EB9D7EF"
+                android:endColor="#00B9D7EF" />
+        </shape>
+    </item>
+    <!-- 右中暖光斑 -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="20dp" />
+            <gradient
+                android:type="radial"
+                android:centerX="0.85"
+                android:centerY="0.55"
+                android:gradientRadius="0.7"
+                android:startColor="#47F3DFD8"
+                android:centerColor="#24F3DFD8"
+                android:endColor="#00F3DFD8" />
+        </shape>
+    </item>
+    <!-- 底部青绿光斑 -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="20dp" />
+            <gradient
+                android:type="radial"
+                android:centerX="0.45"
+                android:centerY="0.95"
+                android:gradientRadius="0.6"
+                android:startColor="#40BCEAD7"
+                android:centerColor="#1EBCEAD7"
+                android:endColor="#00BCEAD7" />
+        </shape>
+    </item>
+</layer-list>

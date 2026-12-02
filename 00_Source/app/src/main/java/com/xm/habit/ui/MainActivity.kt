@@ -38,10 +38,13 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Today
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.Modifier
@@ -137,6 +141,12 @@ fun AppRoot(
     var editorOpen by rememberSaveable { mutableStateOf(false) }
     var notesOpen by rememberSaveable { mutableStateOf(false) }
 
+    /** 自动检测到的待提醒新版本：非空时弹更新预览窗。 */
+    var updatePrompt by remember { mutableStateOf<com.xm.habit.domain.UpdateChecker.Release?>(null) }
+
+    /** 本次进程是否已发起过自动检测：旋转/重建不重复查。 */
+    var updateChecked by rememberSaveable { mutableStateOf(false) }
+
     /*
      * 逐层返回：子页（编辑器 / 笔记 / 设置二级页 / 统计详情）先由各自页内的
      * BackHandler 处理；这里只兜底「非本周 tab → 回到本周」，本周页再按返回才退出 App。
@@ -188,6 +198,103 @@ fun AppRoot(
         // 消费掉这次 intent。否则旋转/切语言重建时 onCreate 用同一个 intent 重填 incoming，
         // LaunchedEffect 再次执行同一份备份，把导入之后新增的打卡全部覆盖回去。
         onConsumed()
+    }
+
+    LaunchedEffect(Unit) {
+        // 启动时自动检查更新（可在设置里关）。挂起在 IO 上，不卡启动。
+        // rememberSaveable 标记：旋转/深链唤醒重建不重复发起网络请求；
+        // 进程被杀后标记重置，冷启动再查一次是符合预期的。
+        if (updateChecked || !prefs.autoCheckUpdate) return@LaunchedEffect
+        updateChecked = true
+        @Suppress("DEPRECATION")
+        val versionName = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
+        }.getOrDefault("")
+        val localCode = com.xm.habit.domain.UpdateChecker.parseVersionCode(versionName)
+        val release = com.xm.habit.util.UpdateDownloader.check(
+            com.xm.habit.domain.UpdateChecker.REPO, localCode
+        )
+        // notifiedVersion 防止每次启动都弹同一个版本；用户「忽略」或「更新」后都记录
+        if (release != null && release.tagName != prefs.notifiedVersion) {
+            updatePrompt = release
+        }
+    }
+
+    updatePrompt?.let { r ->
+        // 订阅下载状态：在弹窗里直接看进度/失败，不用跳去设置页
+        val dl by com.xm.habit.util.UpdateDownloader.state.collectAsState()
+        AlertDialog(
+            onDismissRequest = { if (dl !is com.xm.habit.util.UpdateDownloader.DownloadState.Progress) {
+                prefs.notifiedVersion = r.tagName; updatePrompt = null
+            } },
+            title = { Text(stringResource(R.string.update_new_version_title, r.tagName)) },
+            text = {
+                Column {
+                    when (val d = dl) {
+                        is com.xm.habit.util.UpdateDownloader.DownloadState.Progress -> {
+                            LinearProgressIndicator(
+                                progress = { d.percent / 100f },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                if (d.total > 0) stringResource(R.string.update_downloading, d.percent)
+                                else stringResource(R.string.update_download_prepare),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        is com.xm.habit.util.UpdateDownloader.DownloadState.Failed -> {
+                            Text(
+                                stringResource(R.string.update_failed, d.message),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        else -> {
+                            if (r.notes.isNotBlank()) {
+                                Text(stringResource(R.string.update_notes_title), style = MaterialTheme.typography.titleSmall)
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    r.notes.take(500).trim(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 10
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                stringResource(R.string.update_bg_hint),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                val downloading = dl is com.xm.habit.util.UpdateDownloader.DownloadState.Progress
+                TextButton(
+                    onClick = {
+                        prefs.notifiedVersion = r.tagName
+                        com.xm.habit.util.UpdateDownloader.download(context, r)
+                        updatePrompt = null
+                    },
+                    enabled = !downloading
+                ) {
+                    Text(
+                        stringResource(
+                            if (downloading) R.string.update_download_prepare
+                            else R.string.update_install_now
+                        )
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    prefs.notifiedVersion = r.tagName
+                    updatePrompt = null
+                }) { Text(stringResource(R.string.update_later)) }
+            }
+        )
     }
 
     Scaffold(

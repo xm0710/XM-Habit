@@ -19,6 +19,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,6 +55,7 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -636,21 +638,126 @@ private fun DataPanel(repo: Repository) {
 @Composable
 private fun Widgets(repo: Repository) {
     var showCount by remember { mutableStateOf(repo.prefs.showCountOnWidget) }
+    var bg by remember { mutableStateOf(repo.prefs.widgetBg) }
+    var font by remember { mutableStateOf(repo.prefs.widgetFont) }
+    var spacing by remember { mutableStateOf(repo.prefs.widgetSpacing) }
+    var dirty by remember { mutableStateOf(false) }
+
     Row(verticalAlignment = Alignment.CenterVertically) {
         RowLabel(stringResource(R.string.show_count_widgets), Modifier.weight(1f))
-        Switch(checked = showCount, onCheckedChange = { showCount = it })
+        Switch(checked = showCount, onCheckedChange = { showCount = it; dirty = true })
     }
-    Button(onClick = { repo.prefs.showCountOnWidget = showCount; repo.changed() }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.save)) }
+
+    Spacer(Modifier.height(12.dp))
+    Text(stringResource(R.string.widget_appearance), style = MaterialTheme.typography.titleMedium)
+    Spacer(Modifier.height(8.dp))
+
+    // 背景：纯色 / 高斯模糊 / 磨砂玻璃（参考澎湃 OS4 的半透明卡片）
+    TriChoice(stringResource(R.string.widget_bg_style), listOf(
+        "solid" to stringResource(R.string.widget_bg_solid),
+        "blur" to stringResource(R.string.widget_bg_blur),
+        "frosted" to stringResource(R.string.widget_bg_frosted)
+    ), bg) { bg = it; dirty = true }
+
+    // 字号：小 / 标准 / 大
+    TriChoice(stringResource(R.string.widget_font_size), listOf(
+        "small" to stringResource(R.string.font_small),
+        "normal" to stringResource(R.string.font_normal),
+        "large" to stringResource(R.string.font_large)
+    ), font) { font = it; dirty = true }
+
+    // 行间距：紧凑 / 标准 / 宽松
+    TriChoice(stringResource(R.string.widget_spacing), listOf(
+        "compact" to stringResource(R.string.spacing_compact),
+        "normal" to stringResource(R.string.spacing_normal),
+        "loose" to stringResource(R.string.spacing_loose)
+    ), spacing) { spacing = it; dirty = true }
+
+    Text(
+        stringResource(R.string.widget_appearance_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = Tone.muted
+    )
+    Spacer(Modifier.height(10.dp))
+    Button(
+        onClick = {
+            repo.prefs.showCountOnWidget = showCount
+            repo.prefs.widgetBg = bg
+            repo.prefs.widgetFont = font
+            repo.prefs.widgetSpacing = spacing
+            repo.changed()   // 立即刷新全部桌面小组件
+            dirty = false
+        },
+        modifier = Modifier.fillMaxWidth(),
+        enabled = dirty
+    ) { Text(stringResource(R.string.save)) }
     Spacer(Modifier.height(12.dp))
     Text(stringResource(R.string.widget_theme_hint), style = MaterialTheme.typography.bodySmall)
+}
+
+/** 三选一选项行：选中项主色描边 + 淡底，未选中细分隔线。 */
+@Composable
+private fun TriChoice(label: String, options: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) {
+    Text(label, style = MaterialTheme.typography.titleSmall, color = Tone.muted)
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        options.forEach { (key, text) ->
+            val selected = current == key
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                        else MaterialTheme.colorScheme.surface
+                    )
+                    .then(
+                        if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
+                        else Modifier.border(1.dp, Tone.hairline, RoundedCornerShape(10.dp))
+                    )
+                    .clickable { onPick(key) }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    }
 }
 
 @Composable
 private fun UpdatePanel(repo: Repository) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     var found by remember { mutableStateOf<com.xm.habit.domain.UpdateChecker.Release?>(null) }
+    var autoCheck by remember { mutableStateOf(repo.prefs.autoCheckUpdate) }
+    // 下载进度是进程级 StateFlow：退出页面再回来，进度条自动接上
+    val dl by com.xm.habit.util.UpdateDownloader.state.collectAsState()
+
+    // ---- 自动检测更新开关 ----
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            RowLabel(stringResource(R.string.auto_check_update))
+            Text(
+                stringResource(R.string.auto_check_update_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = Tone.muted
+            )
+        }
+        Switch(checked = autoCheck, onCheckedChange = {
+            autoCheck = it
+            repo.prefs.autoCheckUpdate = it
+        })
+    }
+    Spacer(Modifier.height(12.dp))
 
     Text(stringResource(R.string.update_hint), style = MaterialTheme.typography.bodySmall,
         color = Tone.muted)
@@ -665,31 +772,26 @@ private fun UpdatePanel(repo: Repository) {
         com.xm.habit.domain.UpdateChecker.REPO,
         style = MaterialTheme.typography.bodyMedium
     )
-    Spacer(Modifier.height(2.dp))
-    Text(
-        stringResource(R.string.update_repo_locked_hint),
-        style = MaterialTheme.typography.bodySmall,
-        color = Tone.muted
-    )
     Spacer(Modifier.height(8.dp))
     Button(
         onClick = {
             checking = true
             result = null
             found = null
-            @Suppress("DEPRECATION")
-            val versionName = context.packageManager
-                .getPackageInfo(context.packageName, 0).versionName ?: ""
-            val localCode = com.xm.habit.domain.UpdateChecker.parseVersionCode(versionName)
-            com.xm.habit.util.UpdateDownloader.check(
-                context,
-                com.xm.habit.domain.UpdateChecker.REPO,
-                localCode
-            ) { r ->
+            scope.launch {
+                @Suppress("DEPRECATION")
+                val versionName = context.packageManager
+                    .getPackageInfo(context.packageName, 0).versionName ?: ""
+                val localCode = com.xm.habit.domain.UpdateChecker.parseVersionCode(versionName)
+                // 检查是挂起函数，内部走 IO；不卡 UI 线程
+                val r = com.xm.habit.util.UpdateDownloader.check(
+                    com.xm.habit.domain.UpdateChecker.REPO,
+                    localCode
+                )
                 checking = false
                 found = r
                 result = if (r == null) {
-                    context.getString(R.string.update_no_new)
+                    context.getString(R.string.update_already_latest)
                 } else {
                     context.getString(R.string.update_found, r.tagName)
                 }
@@ -701,12 +803,82 @@ private fun UpdatePanel(repo: Repository) {
         Text(if (checking) stringResource(R.string.update_checking) else stringResource(R.string.check_update_now))
     }
     result?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp)) }
+
+    // ---- 新版本预览：版本号 + Release 更新说明 ----
     found?.let { r ->
         Spacer(Modifier.height(8.dp))
-        Button(onClick = { com.xm.habit.util.UpdateDownloader.download(context, r) }, Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.update_download))
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                Text(stringResource(R.string.update_notes_title), style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(6.dp))
+                // Release body 直接展示（截断防超长），保留换行方便阅读
+                Text(
+                    r.notes.take(800).trim(),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 12
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = { com.xm.habit.util.UpdateDownloader.download(context, r) },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !com.xm.habit.util.UpdateDownloader.isDownloading()
+        ) {
+            Text(stringResource(R.string.update_install_now))
         }
     }
+
+    // ---- 应用内下载：进度条 + 状态 ----
+    when (val d = dl) {
+        is com.xm.habit.util.UpdateDownloader.DownloadState.Progress -> {
+            Spacer(Modifier.height(12.dp))
+            LinearProgressIndicator(
+                progress = { d.percent / 100f },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (d.total > 0) stringResource(R.string.update_downloading, d.percent)
+                else stringResource(R.string.update_download_prepare),
+                style = MaterialTheme.typography.bodySmall,
+                color = Tone.muted
+            )
+            Text(
+                stringResource(R.string.update_bg_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = Tone.muted
+            )
+        }
+        is com.xm.habit.util.UpdateDownloader.DownloadState.Done -> {
+            Spacer(Modifier.height(12.dp))
+            Text(stringResource(R.string.update_done_installed), style = MaterialTheme.typography.bodySmall)
+            // 首次缺「安装未知应用」授权时会跳设置页，回来后从这里补触发。
+            // 拷贝整个 APK 是几十 MB 的 IO，必须离开主线程，否则直接 ANR。
+            TextButton(onClick = {
+                scope.launch(Dispatchers.IO) {
+                    val ok = com.xm.habit.util.UpdateDownloader.install(context, d.file)
+                    if (!ok) withContext(Dispatchers.Main) {
+                        Toast.makeText(context, R.string.update_need_install_permission, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }) { Text(stringResource(R.string.update_install_now)) }
+        }
+        is com.xm.habit.util.UpdateDownloader.DownloadState.Failed -> {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                stringResource(R.string.update_failed, d.message),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+        else -> {}
+    }
+
     Spacer(Modifier.height(12.dp))
     Text(stringResource(R.string.update_install_note), style = MaterialTheme.typography.labelSmall,
         color = Tone.muted)

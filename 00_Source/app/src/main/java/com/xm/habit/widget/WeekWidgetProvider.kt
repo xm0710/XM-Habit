@@ -100,6 +100,8 @@ class WeekWidgetProvider : AppWidgetProvider() {
             rv.setRemoteAdapter(R.id.habit_list, svc)
             rv.setEmptyView(R.id.habit_list, R.id.empty)
             rv.setPendingIntentTemplate(R.id.habit_list, WidgetKit.checkInTemplate(context))
+            // 间距设置：直接改 ListView 的行间距（compact=0 / normal=3 / loose=7dp）
+            rv.setInt(R.id.habit_list, "setDividerHeight", WidgetKit.rowGapPx(context, skin))
             rv.setTextViewText(R.id.empty, context.getString(R.string.widget_add_habit_hint))
             rv.setTextColor(R.id.empty, skin.subtitle)
             return rv

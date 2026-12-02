@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  行间距空隙：插在 addView 构建的两行之间，高度由运行时按「间距设置」
+  setViewLayoutHeight（API 31+；低版本保留 3dp 默认值）。
+  用 TextView 而不是 <View>：RemoteViews 白名单只认带 @RemoteView 注解的类。
+-->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row_gap"
+    android:layout_width="match_parent"
+    android:layout_height="3dp" />
