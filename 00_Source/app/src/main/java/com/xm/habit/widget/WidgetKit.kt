@@ -545,6 +545,19 @@ object WidgetKit {
      * @param rowDp            单行高度（格子 22dp + 行间 4dp）
      * @param fallbackHeightDp 拿不到 options 时用的高度（取 info.xml 的 minHeight）
      */
+    /**
+     * 组件当前可用高度（dp）。
+     *
+     * 桌面还没算过尺寸时（刚创建、部分 ROM 首次 onUpdate）options 里取不到值，
+     * 这时退回 [fallback]，绝不能返回 0 —— 否则所有「按高度裁剪」的判断都会当成极小尺寸。
+     */
+    fun heightDp(ctx: Context, widgetId: Int, fallback: Int = 150): Int =
+        runCatching {
+            AppWidgetManager.getInstance(ctx)
+                .getAppWidgetOptions(widgetId)
+                .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+        }.getOrDefault(0).let { if (it > 0) it else fallback }
+
     fun visibleRows(
         ctx: Context,
         widgetId: Int,
@@ -552,11 +565,7 @@ object WidgetKit {
         rowDp: Int,
         fallbackHeightDp: Int
     ): Int {
-        val height = runCatching {
-            AppWidgetManager.getInstance(ctx)
-                .getAppWidgetOptions(widgetId)
-                .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-        }.getOrDefault(0).let { if (it > 0) it else fallbackHeightDp }
+        val height = heightDp(ctx, widgetId, fallbackHeightDp)
         return ((height - reservedDp) / rowDp).coerceIn(1, 12)
     }
 }

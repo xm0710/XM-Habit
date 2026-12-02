@@ -12,6 +12,10 @@
   而 App 侧完全无感 —— 这是 v1.16.0 beta 4/5 加载失败的真因。
   行数按组件实际高度裁剪，见 WidgetKit.visibleRows。
 
+  ⚠️ 表头在极小尺寸下会被代码隐藏（见 WeekWidgetProvider.build 的 MIN_WITH_HEADER_DP）。
+  组件被压到 2 格时，顶栏 26 + 表头 17 + 内边距 24 就要吃掉 67dp，表头留着会把
+  列表挤成空白，还不如收起来让习惯至少露一行。
+
   ⚠️ 7 个格子和 7 个表头标签都写死在 XML 里。RemoteViews.addView 会重建子视图的
   LayoutParams，layout_weight 会丢失，均分宽度只能靠 XML。
 -->
@@ -40,9 +44,9 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:paddingLeft="14dp"
+        android:paddingLeft="12dp"
         android:paddingTop="10dp"
-        android:paddingRight="14dp"
+        android:paddingRight="12dp"
         android:paddingBottom="10dp">
 
         <!-- 顶栏：左边 7 个周进度点，右边日期范围。整条点击进 App。 -->
@@ -51,6 +55,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
+            android:minHeight="26dp"
             android:orientation="horizontal"
             android:paddingBottom="6dp">
 

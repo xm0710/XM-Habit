@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 import com.xm.habit.R
 import com.xm.habit.data.Repository
@@ -53,6 +54,14 @@ class WeekWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        /**
+         * 低于这个高度就收起星期表头。
+         *
+         * 算法：内边距 20 + 顶栏 26 + 表头 17 + 一行 44 ≈ 107dp。
+         * 收到表头后 20 + 26 + 44 = 90dp 刚好能放一行，所以缩放下限就定在 90dp。
+         */
+        private const val MIN_WITH_HEADER_DP = 108
+
         fun build(context: Context, repo: Repository, widgetId: Int): RemoteViews {
             // 含 ListView 的布局不做完整 apply 自检（setRemoteAdapter 会去 bindService），
             // 只验布局本身能否被 RemoteViews 接受 —— ScrollView 这类非白名单 View 在这里就会炸
@@ -70,6 +79,15 @@ class WeekWidgetProvider : AppWidgetProvider() {
             val labels = WeekUtils.labels(start)
             val todayIndex = dates.indexOfFirst { it.toString() == LocalDate.now().toString() }
             WidgetKit.paintHead(rv, labels, todayIndex, skin)
+
+            // 组件被压到 2 格（约 100dp）时，顶栏 26 + 表头 17 + 内边距 20 就要吃掉 63dp，
+            // 表头留着会把列表区挤成空白 —— 那种状态下还不如收起来，让习惯至少露一行。
+            // 这里用 GONE 是安全的：表头在纵向 LinearLayout 里独立成行，
+            // 格子对齐发生在 ListView 内部（预置 weight），不受影响。
+            val height = WidgetKit.heightDp(context, widgetId)
+            if (height < MIN_WITH_HEADER_DP) {
+                rv.setViewVisibility(R.id.head_row, View.GONE)
+            }
 
             // 习惯列表：交给 RemoteViewsService，表头保持固定
             val svc = Intent(context, WeekWidgetService::class.java).apply {

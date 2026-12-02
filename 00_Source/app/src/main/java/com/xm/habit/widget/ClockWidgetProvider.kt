@@ -3,6 +3,7 @@ package com.xm.habit.widget
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
+import android.os.Bundle
 import android.widget.RemoteViews
 import com.xm.habit.R
 import com.xm.habit.data.Repository
@@ -29,6 +30,20 @@ class ClockWidgetProvider : AppWidgetProvider() {
                 WidgetKit.update(context, manager, id, TAG) { build(context, repo, id) }
             }
         }
+    }
+
+    /**
+     * 缩放后重建：时钟组件的「今日未完成」条数按可用高度算，
+     * 不重算的话拉高组件也不会多显示几条。
+     */
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        manager: AppWidgetManager,
+        widgetId: Int,
+        newOptions: Bundle
+    ) {
+        val repo = runCatching { Repository(context) }.getOrNull() ?: return
+        WidgetKit.update(context, manager, widgetId, TAG) { build(context, repo, widgetId) }
     }
 
     companion object {

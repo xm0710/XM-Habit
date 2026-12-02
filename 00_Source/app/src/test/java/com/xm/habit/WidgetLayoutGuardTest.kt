@@ -146,6 +146,16 @@ class WidgetLayoutGuardTest {
     }
 
     @Test
+    fun `every widget provider recounts rows when resized`() {
+        // 行数、字号都是按 OPTION_APPWIDGET_MIN_HEIGHT 算的。少写 onAppWidgetOptionsChanged，
+        // 表现就是「用户把组件拉高了，里面还是原来那么几行」——而且完全不报错。
+        listOf("Week", "Today", "Habit", "Heatmap", "Clock").forEach { name ->
+            val code = src("widget/${name}WidgetProvider.kt")
+            assertTrue("$name 必须在缩放后重算", code.contains("override fun onAppWidgetOptionsChanged("))
+        }
+    }
+
+    @Test
     fun `widget kit really inflates a remote views before trusting it`() {
         val kit = src("widget/WidgetKit.kt")
         assertTrue("必须在 App 进程内真的 inflate 一次", kit.contains("rv.apply(ctx, FrameLayout(ctx))"))

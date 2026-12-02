@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.widget.RemoteViews
 import com.xm.habit.R
 import com.xm.habit.data.Repository
@@ -30,6 +31,21 @@ class HeatmapWidgetProvider : AppWidgetProvider() {
                 WidgetKit.update(context, manager, id, TAG) { build(context, repo, id) }
             }
         }
+    }
+
+    /**
+     * 缩放后必须重建一次 —— 这些组件的行数/字号是按可用高度算的，
+     * 不重算就会出现「拉高了还是原来那么几行」。只有 Week 是 ListView 自适应，
+     * 其余四个都得在这里补一次。
+     */
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        manager: AppWidgetManager,
+        widgetId: Int,
+        newOptions: Bundle
+    ) {
+        val repo = runCatching { Repository(context) }.getOrNull() ?: return
+        WidgetKit.update(context, manager, widgetId, TAG) { build(context, repo, widgetId) }
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {

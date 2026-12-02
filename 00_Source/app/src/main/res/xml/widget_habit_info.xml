@@ -1,11 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  ⚠️ minResizeWidth / minResizeHeight 绝对不能省。
+
+  按 AOSP 规范，这两个属性**未声明时，缩放下限直接取 minWidth / minHeight**。
+  所以只写 minHeight="155dp" 而不写 minResizeHeight，组件在桌面上就「只能放大、
+  永远缩不到 2 格」—— 用户在 4×2 与 4×3 之间切不过去，就是这么来的。
+  这是所有 ROM 统一的行为，跟澎湃OS 无关。
+
+  反过来，minWidth / minHeight 只表示「默认建议尺寸」，由桌面换算成初始格子数
+  （AOSP 公式 cells = ceil((size + 30) / 70)）。
+
+  两组数值的搭配原则：
+    minWidth/minHeight        → 默认落几格
+    minResizeWidth/Height     → 用户最远能缩到几格（必须严格更小）
+-->
+
+<!-- 单习惯组件：名称 + 本周 7 格 + 今日打卡按钮。 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_habit_label"
     android:initialLayout="@layout/widget_habit"
-    android:minHeight="160dp"
-    android:minWidth="260dp"
+    android:minWidth="250dp"
+    android:minHeight="140dp"
+    android:minResizeWidth="170dp"
+    android:minResizeHeight="90dp"
     android:resizeMode="horizontal|vertical"
-    android:targetCellHeight="3"
     android:targetCellWidth="4"
+    android:targetCellHeight="2"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />
