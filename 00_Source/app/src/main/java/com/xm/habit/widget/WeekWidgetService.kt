@@ -5,6 +5,7 @@ import android.content.Intent
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import com.xm.habit.R
+import com.xm.habit.data.RepoHolder
 import com.xm.habit.data.Repository
 import com.xm.habit.util.WeekUtils
 import java.time.LocalDate
@@ -53,7 +54,7 @@ internal class WeekRowFactory(private val ctx: Context) : RemoteViewsService.Rem
 
     /** binder 线程调用，可以放心查库。 */
     override fun onDataSetChanged() {
-        val repo = runCatching { Repository(ctx) }.getOrNull() ?: return
+        val repo = runCatching { RepoHolder.get(ctx) }.getOrNull() ?: return
         val s = WidgetKit.skin(repo)
         skin = s
 

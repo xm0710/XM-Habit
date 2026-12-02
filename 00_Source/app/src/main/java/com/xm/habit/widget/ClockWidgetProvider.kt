@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Bundle
 import android.widget.RemoteViews
 import com.xm.habit.R
+import com.xm.habit.data.RepoHolder
 import com.xm.habit.data.Repository
 import com.xm.habit.util.WeekUtils
 import java.time.LocalDate
@@ -21,7 +22,7 @@ import java.time.format.DateTimeFormatter
 class ClockWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val repo = runCatching { Repository(context) }.getOrNull()
+        val repo = runCatching { RepoHolder.get(context) }.getOrNull()
         val msg = context.getString(R.string.widget_load_failed)
         ids.forEach { id ->
             if (repo == null) {
@@ -42,7 +43,7 @@ class ClockWidgetProvider : AppWidgetProvider() {
         widgetId: Int,
         newOptions: Bundle
     ) {
-        val repo = runCatching { Repository(context) }.getOrNull() ?: return
+        val repo = runCatching { RepoHolder.get(context) }.getOrNull() ?: return
         WidgetKit.update(context, manager, widgetId, TAG) { build(context, repo, widgetId) }
     }
 

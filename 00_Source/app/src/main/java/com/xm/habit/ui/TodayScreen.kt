@@ -250,8 +250,13 @@ private fun SlideToConfirm(
     LaunchedEffect(confirming) {
         if (confirming) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            kotlinx.coroutines.delay(620)
-            onConfirm()
+            // 保留「先演 620ms 再落库」的反馈节奏，但放进 NonCancellable：
+            // 原来切 tab / 重组会取消协程导致 onConfirm 永不执行（无声丢数据）；
+            // 直接把 onConfirm 提到 delay 前面又会因为重组把滑块移出组合，反馈一帧都看不到。
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                kotlinx.coroutines.delay(620)
+                onConfirm()
+            }
             confirming = false
             target = 0f
         }

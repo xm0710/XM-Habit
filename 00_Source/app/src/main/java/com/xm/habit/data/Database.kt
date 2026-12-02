@@ -3,6 +3,7 @@ package com.xm.habit.data
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import java.io.File
 
 class DbHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
     companion object {
@@ -10,7 +11,20 @@ class DbHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_V
         const val DB_VERSION = 1
     }
 
+    /**
+     * SQLite 默认 `foreign_keys = OFF`，光在 CREATE TABLE 里写 ON DELETE CASCADE 是不生效的。
+     *
+     * ⚠️ 开启前必须保证 Repository 里所有写入都走 update-then-insert 而不是
+     * CONFLICT_REPLACE —— REPLACE 的语义是 DELETE+INSERT，开外键后会级联删光该习惯的打卡。
+     */
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        db.setForeignKeyConstraintsEnabled(true)
+    }
+
     override fun onCreate(db: SQLiteDatabase) {
+        // DEFAULT 用 1/0 而不是 true/false：SQLite 3.23 才支持 TRUE/FALSE 字面量，
+        // minSdk 24 的 SQLite 3.9 会把 true 当标识符，CREATE TABLE 直接失败。
         db.execSQL(
             """CREATE TABLE habits (
                 id text PRIMARY KEY NOT NULL,
@@ -24,10 +38,10 @@ class DbHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_V
                 archived_at integer,
                 goal_direction text DEFAULT 'atLeast' NOT NULL,
                 daily_target integer DEFAULT 1 NOT NULL,
-                partial_streak integer DEFAULT true NOT NULL,
-                allow_overshoot integer DEFAULT false NOT NULL,
+                partial_streak integer DEFAULT 1 NOT NULL,
+                allow_overshoot integer DEFAULT 0 NOT NULL,
                 measure_unit text,
-                track_duration integer DEFAULT false NOT NULL,
+                track_duration integer DEFAULT 0 NOT NULL,
                 skip_weekdays text,
                 reminder_time text,
                 cue text,
@@ -98,9 +112,41 @@ class DbHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB_V
         db.execSQL("CREATE TABLE settings (key text PRIMARY KEY NOT NULL, value text)")
     }
 
+    /**
+     * 增量迁移，**绝不允许 DROP TABLE 重建** —— 那会让所有用户的历史打卡瞬间清零。
+     *
+     * 每次改 schema 时：DB_VERSION +1，并在下面 when 分支补一条从 v(N-1) 到 v(N) 的 ALTER。
+     * 迁移前自动留 .bak 文件，迁移写错还能手动找回。
+     */
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        listOf("habits", "checks", "day_notes", "day_skips", "day_measurements", "weekly_reviews", "settings")
-            .forEach { db.execSQL("DROP TABLE IF EXISTS $it") }
-        onCreate(db)
+        if (oldVersion >= newVersion) return
+
+        runCatching {
+            val src = File(db.path)
+            if (src.exists()) src.copyTo(File(db.path + ".bak.$oldVersion"), overwrite = true)
+        }
+
+        var v = oldVersion
+        while (v < newVersion) {
+            when (v) {
+                // 示例（v1 → v2 时取消注释）：
+                // 1 -> db.execSQL("ALTER TABLE habits ADD COLUMN new_field text")
+                else -> Unit
+            }
+            v++
+        }
+    }
+
+    /**
+     * 降级（装回旧版本）不能抛异常，否则 App 直接启动崩溃。
+     * 当前 v1 是基线没有可回退字段；未来加字段时在这里 drop 对应列（SQLite 3.35+ 支持 DROP COLUMN）。
+     */
+    override fun onDowngrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        runCatching {
+            val src = File(db.path)
+            if (src.exists()) src.copyTo(File(db.path + ".bak.downgrade.$oldVersion"), overwrite = true)
+        }
+        // 不删任何数据，仅把 schema 版本号降回旧值。旧版 App 读到多出来的列会忽略。
+        db.version = newVersion
     }
 }

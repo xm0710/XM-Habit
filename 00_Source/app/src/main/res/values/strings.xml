@@ -144,11 +144,15 @@
     <string name="import_backup">导入备份</string>
     <string name="delete_all_data">删除全部数据</string>
     <string name="delete_everything">确定删除全部数据？</string>
-    <string name="delete_everything_desc">所有习惯、打卡、笔记和复盘都将被删除，且不可恢复。</string>
+    <string name="delete_everything_desc">所有习惯、打卡、笔记和复盘都将被删除，且不可恢复。主题、桌面名称等设置会保留。</string>
+    <string name="notification_permission_required">需要通知权限才能提醒，请到系统设置中开启</string>
+    <string name="notification_permission_denied">没有通知权限，提醒不会显示</string>
+    <string name="backup_not_included">系统云备份不包含打卡数据，请手动导出备份文件保存。</string>
     <string name="json_exported">JSON 已导出</string>
     <string name="csv_exported">CSV 压缩包已导出</string>
     <string name="imported_habits">已导入 %1$d 个习惯</string>
     <string name="import_failed">导入失败：%1$s</string>
+    <string name="export_failed">导出失败：%1$s</string>
     <string name="widgets">小组件</string>
     <string name="show_count_widgets">在小组件显示每日计数</string>
     <string name="widget_theme_hint">小组件主题默认跟随 App。</string>

@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import com.xm.habit.R
+import com.xm.habit.data.RepoHolder
 import com.xm.habit.data.Repository
 
 object WidgetUpdater {
@@ -38,7 +39,7 @@ object WidgetUpdater {
 
         // 顶栏（进度点 + 日期范围 + 达标数）：只 apply 这几个 action，不动列表
         runCatching {
-            val topBar = WeekWidgetProvider.buildTopBar(context, Repository(context))
+            val topBar = WeekWidgetProvider.buildTopBar(context, RepoHolder.get(context))
             ids.forEach { id -> manager.partiallyUpdateAppWidget(id, topBar) }
         }
 

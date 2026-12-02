@@ -64,15 +64,27 @@ object UpdateChecker {
         while (i < json.length) {
             val c = json[i]
             if (c == '\\' && i + 1 < json.length) {
-                when (json[i + 1]) {
-                    'n' -> sb.append('\n')
-                    'r' -> sb.append('\r')
-                    't' -> sb.append('\t')
-                    '"' -> sb.append('"')
-                    '\\' -> sb.append('\\')
-                    else -> sb.append(json[i + 1])
+                when (val n = json[i + 1]) {
+                    'n' -> { sb.append('\n'); i += 2 }
+                    'r' -> { sb.append('\r'); i += 2 }
+                    't' -> { sb.append('\t'); i += 2 }
+                    '"' -> { sb.append('"'); i += 2 }
+                    '\\' -> { sb.append('\\'); i += 2 }
+                    '/' -> { sb.append('/'); i += 2 }
+                    // 原来把 \uXXXX 当成普通的 "uXXXX" 原样追加，带中文转义的 release notes 会乱码
+                    'u' -> {
+                        val hex = if (i + 6 <= json.length) json.substring(i + 2, i + 6) else ""
+                        val cp = hex.toIntOrNull(16)
+                        if (cp != null && cp in 0..0xFFFF) {
+                            sb.append(cp.toChar())
+                            i += 6
+                        } else {
+                            sb.append(n)
+                            i += 2
+                        }
+                    }
+                    else -> { sb.append(n); i += 2 }
                 }
-                i += 2
                 continue
             }
             if (c == '"') break

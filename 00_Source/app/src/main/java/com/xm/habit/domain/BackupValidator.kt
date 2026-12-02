@@ -6,8 +6,8 @@ package com.xm.habit.domain
  */
 object BackupValidator {
 
-    /** 文件大小上限：10 MB。 */
-    const val MAX_SIZE_BYTES = 10L * 1024 * 1024
+    /** 文件大小上限：50 MB（与 ImportExport.MAX_IMPORT_BYTES 保持一致）。 */
+    const val MAX_SIZE_BYTES = 50L * 1024 * 1024
 
     val REQUIRED_JSON_KEYS = listOf("version", "habits", "checks", "notes", "skips", "measurements", "reviews", "settings")
     val REQUIRED_CSV_FILES = listOf("habits.csv", "checks.csv", "reviews.csv")
@@ -16,7 +16,7 @@ object BackupValidator {
     @Throws(BackupValidationException::class)
     fun validateJson(text: String) {
         if (text.isBlank()) throw BackupValidationException("文件为空或无法读取")
-        if (text.toByteArray(Charsets.UTF_8).size > MAX_SIZE_BYTES) throw BackupValidationException("文件过大（上限 10 MB）")
+        if (text.toByteArray(Charsets.UTF_8).size > MAX_SIZE_BYTES) throw BackupValidationException("文件过大（上限 50 MB）")
         val lower = text.lowercase()
         REQUIRED_JSON_KEYS.forEach { key ->
             if (!lower.contains("\"$key\"")) throw BackupValidationException("备份文件结构不完整：缺少 $key")

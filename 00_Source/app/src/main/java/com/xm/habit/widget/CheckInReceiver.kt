@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.xm.habit.data.RepoHolder
 import com.xm.habit.data.Repository
 import java.time.LocalDate
 
@@ -29,7 +30,7 @@ class CheckInReceiver : BroadcastReceiver() {
         val habitId = intent.getStringExtra(EXTRA_HABIT_ID) ?: return
         val date = intent.getStringExtra(EXTRA_DATE) ?: LocalDate.now().toString()
         runCatching {
-            Repository(context).cycleCheck(habitId, date)
+            RepoHolder.get(context).cycleCheck(habitId, date)
             WidgetUpdater.update(context)
             if (intent.getBooleanExtra(EXTRA_OPEN_APP, false)) {
                 val open = Intent(context, com.xm.habit.ui.MainActivity::class.java).apply {
@@ -44,7 +45,7 @@ class CheckInReceiver : BroadcastReceiver() {
         val widgetId = intent.getIntExtra(EXTRA_WIDGET_ID, -1)
         if (widgetId < 0) return
         runCatching {
-            val repo = Repository(context)
+            val repo = RepoHolder.get(context)
             val ids = repo.habits(false).map { it.id }
             WidgetConfig.cycleHabit(context, widgetId, ids)
             WidgetUpdater.update(context)

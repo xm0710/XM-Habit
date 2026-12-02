@@ -34,13 +34,18 @@ class OtherPagesTest {
     }
 
     @Test
-    fun `review has three questions and mood`() {
-        val review = src("ui/ReviewScreen.kt")
-        assertTrue(review.contains("went_well"))
-        assertTrue(review.contains("didnt_work"))
-        assertTrue(review.contains("focus_next_week"))
-        assertTrue("心情评分", review.contains("1..5"))
-        assertFalse("复盘不应有提醒入口", review.contains("reminder", ignoreCase = true))
+    fun `review screen is gone but backup stays compatible`() {
+        // 用户明确要求去掉复盘功能，UI 文件已删除；但没有 UI 入口能写入 weekly_reviews，
+        // 所以数据层与备份字段必须保留，历史备份才能正常导入。
+        assertFalse(
+            "复盘页不应还在源码里（没有任何入口能进）",
+            java.io.File(moduleRoot, "src/main/java/com/xm/habit/ui/ReviewScreen.kt").exists()
+        )
+        val repo = src("data/Repository.kt")
+        assertTrue("保留表读取以兼容历史备份", repo.contains("fun reviews()"))
+        assertTrue("保留写入以便导入历史复盘", repo.contains("fun saveReview("))
+        val backup = src("data/ImportExport.kt")
+        assertTrue("备份格式仍含 reviews", backup.contains("\"reviews\""))
     }
 
     @Test

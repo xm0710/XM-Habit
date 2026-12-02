@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import com.xm.habit.data.RepoHolder
 import com.xm.habit.data.Repository
 import com.xm.habit.ui.MainActivity
 import java.time.LocalDate
@@ -21,7 +22,7 @@ class SevenGridTileService : TileService() {
     override fun onClick() {
         super.onClick()
         // 磁贴点击：对今日未完成的活跃习惯各打卡一次，再打开 App
-        val repo = Repository(this)
+        val repo = RepoHolder.get(this)
         val today = LocalDate.now().toString()
         val checks = repo.checks().filter { it.date == today }.associateBy { it.habitId }
         repo.habits(false).forEach { h ->

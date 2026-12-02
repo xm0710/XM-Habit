@@ -8,7 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import com.xm.habit.data.RepoHolder
 import com.xm.habit.data.Repository
+import com.xm.habit.R
 import com.xm.habit.ui.MainActivity
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -18,7 +20,7 @@ object ReminderScheduler {
     const val CHANNEL_ID = "sevengrid_reminders"
 
     fun reschedule(context: Context) {
-        val repo = Repository(context)
+        val repo = RepoHolder.get(context)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val active = repo.habits(false).filter { !it.reminderTime.isNullOrBlank() }
         active.forEach { habit ->
@@ -65,7 +67,7 @@ class ReminderReceiver : android.content.BroadcastReceiver() {
         }
         val pi = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(intent.getStringExtra("title") ?: context.getString(com.xm.habit.R.string.notification_title))
             .setContentText(intent.getStringExtra("body") ?: context.getString(com.xm.habit.R.string.notification_body))
             .setContentIntent(pi)

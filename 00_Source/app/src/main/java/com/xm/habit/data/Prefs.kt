@@ -68,9 +68,27 @@ class Prefs(context: Context) {
 
     fun all(): Map<String, String> = sp.all.mapValues { it.value.toString() }
 
+    /**
+     * 从备份恢复偏好。
+     *
+     * ⚠️ 不能一律 putString：`all()` 已经把 Int/Boolean 转成了字符串，
+     * 如果这里再全部按 String 写回，后续 `getInt("appAlias")` / `getBoolean(...)` 会抛
+     * ClassCastException —— 用户一导入备份，进设置页就崩。
+     * 所以必须按已知 key 还原原始类型。
+     */
     fun applyAll(values: Map<String, String>) {
-        val editor = sp.edit()
-        values.forEach { (k, v) -> editor.putString(k, v) }
+        val intKeys = setOf("appAlias")
+        val boolKeys = setOf(
+            "onboarding_done", "reminders_enabled", "widget_show_count", "focus_pin_enabled"
+        )
+        val editor = sp.edit().clear()
+        values.forEach { (k, v) ->
+            when (k) {
+                in intKeys -> editor.putInt(k, v.toIntOrNull() ?: 0)
+                in boolKeys -> editor.putBoolean(k, v.toBooleanStrictOrNull() ?: false)
+                else -> editor.putString(k, v)
+            }
+        }
         editor.apply()
     }
 }

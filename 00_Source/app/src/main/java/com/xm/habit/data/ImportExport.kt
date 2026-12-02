@@ -25,6 +25,8 @@ data class BackupData(
 )
 
 object ImportExport {
+    private const val MAX_IMPORT_BYTES = 50L * 1024 * 1024
+
     fun toJson(d: BackupData): String {
         val root = JSONObject()
         root.put("version", d.version)
@@ -93,8 +95,19 @@ object ImportExport {
     }
 
     fun importJson(context: Context, uri: Uri): BackupData {
-        val text = context.contentResolver.openInputStream(uri)?.use {
-            it.bufferedReader(Charsets.UTF_8).readText()
+        val text = context.contentResolver.openInputStream(uri)?.use { input ->
+            val buf = StringBuilder()
+            val chunk = CharArray(8192)
+            val reader = input.bufferedReader(Charsets.UTF_8)
+            while (true) {
+                val n = reader.read(chunk)
+                if (n < 0) break
+                if (buf.length + n > MAX_IMPORT_BYTES) {
+                    throw IllegalArgumentException("备份文件过大（上限 ${MAX_IMPORT_BYTES / 1024 / 1024}MB）")
+                }
+                buf.append(chunk, 0, n)
+            }
+            buf.toString()
         } ?: throw IllegalArgumentException("Cannot read file")
         return fromJson(text)
     }
@@ -126,14 +139,28 @@ object ImportExport {
 
     fun importCsvZip(context: Context, uri: Uri): BackupData {
         val tables = mutableMapOf<String, List<Map<String, String>>>()
+        var totalBytes = 0L
         context.contentResolver.openInputStream(uri)?.use { input: InputStream ->
             ZipInputStream(input).use { zip ->
                 var entry: ZipEntry? = zip.nextEntry
                 while (entry != null) {
                     val name = entry.name.substringAfterLast('/')
                     if (name.endsWith(".csv")) {
-                        val text = zip.bufferedReader(Charsets.UTF_8).readText()
-                        tables[name] = parseCsv(text)
+                        // 不能信任 entry.size —— zip 头里的值可以被伪造成 -1/0 绕过上限。
+                        // 按实际读到的字符数实时累计，超 50MB 立刻中止。
+                        val sb = StringBuilder()
+                        val chunk = CharArray(8192)
+                        val reader = zip.bufferedReader(Charsets.UTF_8)
+                        while (true) {
+                            val n = reader.read(chunk)
+                            if (n < 0) break
+                            totalBytes += n
+                            if (totalBytes > MAX_IMPORT_BYTES) {
+                                throw IllegalArgumentException("备份文件过大（上限 ${MAX_IMPORT_BYTES / 1024 / 1024}MB）")
+                            }
+                            sb.append(chunk, 0, n)
+                        }
+                        tables[name] = parseCsv(sb.toString())
                     }
                     zip.closeEntry()
                     entry = zip.nextEntry
@@ -144,6 +171,8 @@ object ImportExport {
 
         fun rows(name: String) = tables[name] ?: emptyList()
         fun s(r: Map<String, String>, k: String) = r[k]?.takeIf { it.isNotEmpty() }
+        fun req(r: Map<String, String>, k: String): String =
+            s(r, k) ?: throw IllegalArgumentException("备份文件缺少 $k 列或该列为空")
         fun i(r: Map<String, String>, k: String, d: Int = 0) = r[k]?.toIntOrNull() ?: d
         fun l(r: Map<String, String>, k: String) = r[k]?.toLongOrNull() ?: 0L
         fun b(r: Map<String, String>, k: String, d: Boolean = false) = r[k]?.toBooleanStrictOrNull() ?: d
@@ -151,21 +180,21 @@ object ImportExport {
         return BackupData(
             exportedAt = java.time.Instant.now().toString(),
             habits = rows("habits.csv").map { r ->
-                Habit(s(r, "id")!!, s(r, "name") ?: "", i(r, "weeklyGoal", 7), s(r, "color") ?: "#1DC7B7",
+                Habit(req(r, "id"), s(r, "name") ?: "", i(r, "weeklyGoal", 7), s(r, "color") ?: "#1DC7B7",
                     s(r, "icon"), i(r, "sortOrder"), l(r, "createdAt"), l(r, "updatedAt"),
                     r["archivedAt"]?.toLongOrNull(), s(r, "goalDirection") ?: "atLeast", i(r, "dailyTarget", 1),
                     b(r, "partialStreak", true), b(r, "allowOvershoot"), s(r, "measureUnit"), b(r, "trackDuration"),
                     s(r, "skipWeekdays"), s(r, "reminderTime"), s(r, "cue"), s(r, "identityStatement"))
             },
-            checks = rows("checks.csv").map { r -> Check(s(r, "habitId")!!, s(r, "date")!!, i(r, "count", 1), l(r, "createdAt"), l(r, "updatedAt")) },
-            notes = rows("notes.csv").map { r -> DayNote(s(r, "habitId")!!, s(r, "date")!!, s(r, "note") ?: "", l(r, "createdAt"), l(r, "updatedAt")) },
-            skips = rows("skips.csv").map { r -> DaySkip(s(r, "habitId")!!, s(r, "date")!!, l(r, "createdAt")) },
+            checks = rows("checks.csv").map { r -> Check(req(r, "habitId"), req(r, "date"), i(r, "count", 1), l(r, "createdAt"), l(r, "updatedAt")) },
+            notes = rows("notes.csv").map { r -> DayNote(req(r, "habitId"), req(r, "date"), s(r, "note") ?: "", l(r, "createdAt"), l(r, "updatedAt")) },
+            skips = rows("skips.csv").map { r -> DaySkip(req(r, "habitId"), req(r, "date"), l(r, "createdAt")) },
             measurements = rows("measurements.csv").map { r ->
-                DayMeasurement(s(r, "habitId")!!, s(r, "date")!!, r["value"]?.toDoubleOrNull(),
+                DayMeasurement(req(r, "habitId"), req(r, "date"), r["value"]?.toDoubleOrNull(),
                     r["durationSeconds"]?.toIntOrNull(), l(r, "createdAt"), l(r, "updatedAt"))
             },
             reviews = rows("reviews.csv").map { r ->
-                WeeklyReview(s(r, "id")!!, s(r, "weekStartDate")!!, s(r, "wentWell"), s(r, "didntWork"),
+                WeeklyReview(req(r, "id"), req(r, "weekStartDate"), s(r, "wentWell"), s(r, "didntWork"),
                     s(r, "nextWeekFocus"), r["mood"]?.toIntOrNull(), l(r, "createdAt"), l(r, "updatedAt"))
             },
             settings = rows("settings.csv").associate { r -> (r["key"] ?: "") to (r["value"] ?: "") }
@@ -219,38 +248,51 @@ object ImportExport {
         return "\"" + raw.replace("\"", "\"\"") + "\""
     }
 
+    /**
+     * CSV 解析。
+     *
+     * ⚠️ 必须按字符扫描，不能用 `lineSequence()` 逐行切：
+     * `csv()` 会把笔记里的换行原样写进引号内，逐行切会把一条笔记拆成多行，
+     * 导致列错位、内容串到下一个习惯。这里用状态机让引号内的 \n / \r 原样保留。
+     */
     private fun parseCsv(text: String): List<Map<String, String>> {
-        val lines = text.lineSequence().filter { it.isNotBlank() }.toList()
-        if (lines.isEmpty()) return emptyList()
-        val header = parseLine(lines.first())
-        return lines.drop(1).map { line ->
-            val values = parseLine(line)
-            header.mapIndexed { index, key -> key to (values.getOrNull(index) ?: "") }.toMap()
-        }
-    }
-
-    private fun parseLine(line: String): List<String> {
-        val result = mutableListOf<String>()
-        val current = StringBuilder()
+        val records = mutableListOf<List<String>>()
+        val row = mutableListOf<String>()
+        val field = StringBuilder()
         var quoted = false
         var i = 0
-        while (i < line.length) {
-            val ch = line[i]
-            if (quoted) {
-                if (ch == '"') {
-                    if (i + 1 < line.length && line[i + 1] == '"') { current.append('"'); i++ }
-                    else quoted = false
-                } else current.append(ch)
-            } else {
-                when (ch) {
-                    '"' -> quoted = true
-                    ',' -> { result += current.toString(); current.clear() }
-                    else -> current.append(ch)
+
+        while (i < text.length) {
+            val c = text[i]
+            when {
+                quoted -> when {
+                    c == '"' && i + 1 < text.length && text[i + 1] == '"' -> {
+                        field.append('"'); i++          // 转义引号 ""
+                    }
+                    c == '"' -> quoted = false
+                    else -> field.append(c)             // 含 \n / \r 原样保留
                 }
+                c == '"' && field.isEmpty() -> quoted = true
+                c == ',' -> { row += field.toString(); field.clear() }
+                c == '\n' -> {
+                    row += field.toString(); field.clear()
+                    if (row.any { it.isNotEmpty() }) records += row.toList()
+                    row.clear()
+                }
+                c == '\r' -> Unit                        // 等后面的 \n
+                else -> field.append(c)
             }
             i++
         }
-        result += current.toString()
-        return result
+        if (field.isNotEmpty() || row.isNotEmpty()) {
+            row += field.toString()
+            if (row.any { it.isNotEmpty() }) records += row.toList()
+        }
+
+        if (records.isEmpty()) return emptyList()
+        val header = records.first()
+        return records.drop(1).map { values ->
+            header.mapIndexed { index, key -> key to (values.getOrNull(index) ?: "") }.toMap()
+        }
     }
 }

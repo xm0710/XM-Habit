@@ -18,7 +18,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -49,56 +48,94 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.xm.habit.R
 import com.xm.habit.data.ImportExport
+import com.xm.habit.data.RepoHolder
 import com.xm.habit.data.Repository
 import com.xm.habit.widget.ReminderScheduler
 
+data class Incoming(val deepLink: String? = null, val fileUri: Uri? = null)
+
 class MainActivity : AppCompatActivity() {
+    /**
+     * 深链/分享进来的 intent 必须是可观察状态。
+     * launchMode=singleTop 下 Activity 已在前台时系统会走 onNewIntent，
+     * 原来只在 onCreate 里读一次 intent.data，导致通知/小组件/文件分享全部失效。
+     */
+    private val incoming = mutableStateOf(Incoming())
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val repo = Repository(this)
+        val repo = RepoHolder.get(this)
         val language = repo.prefs.language
         AppCompatDelegate.setApplicationLocales(
             if (language == "system") LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(language)
         )
         ReminderScheduler.reschedule(this)
-        val deepLink = intent.data?.toString()
-        val fileUri: Uri? = if (intent.data?.scheme == "content") intent.data else null
+        incoming.value = intent.toIncoming()
         setContent {
             XMHabitTheme(repo) {
-                AppRoot(repo = repo, deepLink = if (fileUri != null) null else deepLink, fileUri = fileUri)
+                AppRoot(
+                    repo = repo,
+                    deepLink = incoming.value.deepLink,
+                    fileUri = incoming.value.fileUri,
+                    onConsumed = { incoming.value = Incoming() }
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        incoming.value = intent.toIncoming()
+    }
+
+    private fun Intent.toIncoming(): Incoming {
+        val uri = data ?: return Incoming()
+        return if (uri.scheme == "content") Incoming(fileUri = uri) else Incoming(deepLink = uri.toString())
     }
 }
 
 @Composable
-fun AppRoot(repo: Repository, deepLink: String?, fileUri: Uri? = null) {
+fun AppRoot(
+    repo: Repository,
+    deepLink: String?,
+    fileUri: Uri? = null,
+    onConsumed: () -> Unit = {}
+) {
     val prefs = repo.prefs
     val context = LocalContext.current
 
-    if (!prefs.onboardingDone) {
-        OnboardingScreen(repo, onDone = { prefs.onboardingDone = true })
+    // 必须是 Compose 状态：SharedPreferences 写入不会触发重组，
+    // 原来用 `if (!prefs.onboardingDone)` 做分支，点「完成」后界面卡在引导页，杀进程才行。
+    var onboarded by remember { mutableStateOf(prefs.onboardingDone) }
+    if (!onboarded) {
+        OnboardingScreen(repo, onDone = { onboarded = true })
         return
     }
 
-    var tab by remember { mutableStateOf(if (prefs.startTab in listOf("week", "today", "stats", "settings")) prefs.startTab else "week") }
-    var editorId by remember { mutableStateOf<String?>(null) }
-    var editorOpen by remember { mutableStateOf(false) }
-    var notesOpen by remember { mutableStateOf(false) }
+    // rememberSaveable：旋转屏幕/进程回收后保住当前页和编辑器草稿
+    var tab by rememberSaveable {
+        mutableStateOf(if (prefs.startTab in listOf("week", "today", "stats", "settings")) prefs.startTab else "week")
+    }
+    var editorId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editorOpen by rememberSaveable { mutableStateOf(false) }
+    var notesOpen by rememberSaveable { mutableStateOf(false) }
 
     /*
      * 逐层返回：子页（编辑器 / 笔记 / 设置二级页 / 统计详情）先由各自页内的
@@ -124,23 +161,33 @@ fun AppRoot(repo: Repository, deepLink: String?, fileUri: Uri? = null) {
                 tab = "settings"
             }
         }
+        if (deepLink != null) onConsumed()
     }
 
     // 文件分享导入：content:// JSON / ZIP / CSV
     LaunchedEffect(fileUri) {
         if (fileUri == null) return@LaunchedEffect
-        try {
-            val name = fileUri.toString()
-            val data = if (name.contains(".json", true)) {
-                ImportExport.importJson(context, fileUri)
-            } else {
-                ImportExport.importCsvZip(context, fileUri)
+        // 全量读文件 + 清库重写，必须挪到 IO 线程
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val name = fileUri.toString()
+                val data = if (name.contains(".json", true)) {
+                    ImportExport.importJson(context, fileUri)
+                } else {
+                    ImportExport.importCsvZip(context, fileUri)
+                }
+                repo.replaceAll(data)
+                data.habits.size
             }
-            repo.replaceAll(data)
-            Toast.makeText(context, context.getString(R.string.imported_habits, data.habits.size), Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-            Toast.makeText(context, context.getString(R.string.import_failed, e.message ?: ""), Toast.LENGTH_LONG).show()
         }
+        val msg = result.fold(
+            onSuccess = { context.getString(R.string.imported_habits, it) },
+            onFailure = { context.getString(R.string.import_failed, it.message ?: "") }
+        )
+        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+        // 消费掉这次 intent。否则旋转/切语言重建时 onCreate 用同一个 intent 重填 incoming，
+        // LaunchedEffect 再次执行同一份备份，把导入之后新增的打卡全部覆盖回去。
+        onConsumed()
     }
 
     Scaffold(

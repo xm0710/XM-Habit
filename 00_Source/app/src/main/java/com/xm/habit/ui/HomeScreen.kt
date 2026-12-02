@@ -35,6 +35,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,7 +74,9 @@ fun HomeScreen(repo: Repository, onAddHabit: () -> Unit, onEditHabit: (String) -
      * 所以这里把 version 真的当作 remember 的 key 用，打卡后整页才会刷新。
      */
     val version by repo.version.collectAsState()
-    var anchor by remember { mutableStateOf(LocalDate.now()) }
+    // rememberSaveable 存字符串：LocalDate 没有内置 Saver，旋转屏幕后会跳回本周
+    var anchorText by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    val anchor = runCatching { LocalDate.parse(anchorText) }.getOrDefault(LocalDate.now())
     var quick by remember { mutableStateOf<Pair<Habit, String>?>(null) }
 
     val start = WeekUtils.weekStart(repo.prefs.weekStart)
@@ -105,7 +108,7 @@ fun HomeScreen(repo: Repository, onAddHabit: () -> Unit, onEditHabit: (String) -
 
         // 周范围 + 翻周。原先中间那个「•」按钮没有任何字义，改成历史周时出现的显式按钮。
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            IconButton(onClick = { anchor = anchor.minusWeeks(1) }) {
+            IconButton(onClick = { anchorText = anchor.minusWeeks(1).toString() }) {
                 Text("‹", style = MaterialTheme.typography.titleLarge)
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -119,13 +122,13 @@ fun HomeScreen(repo: Repository, onAddHabit: () -> Unit, onEditHabit: (String) -
                     color = Tone.muted
                 )
             }
-            IconButton(onClick = { anchor = anchor.plusWeeks(1) }) {
+            IconButton(onClick = { anchorText = anchor.plusWeeks(1).toString() }) {
                 Text("›", style = MaterialTheme.typography.titleLarge)
             }
         }
         if (!isThisWeek) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                TextButton(onClick = { anchor = LocalDate.now() }) {
+                TextButton(onClick = { anchorText = LocalDate.now().toString() }) {
                     Text(stringResource(R.string.week_back_today), style = MaterialTheme.typography.labelMedium)
                 }
             }

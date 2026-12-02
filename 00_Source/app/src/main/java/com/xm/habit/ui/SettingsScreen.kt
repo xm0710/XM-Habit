@@ -1,5 +1,8 @@
 package com.xm.habit.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -60,7 +63,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.core.content.ContextCompat
 import androidx.core.os.LocaleListCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.xm.habit.R
 import com.xm.habit.data.ImportExport
 import com.xm.habit.data.Repository
@@ -391,11 +399,57 @@ private fun WeekStart() {
 
 @Composable
 private fun Reminders(repo: Repository) {
+    val context = LocalContext.current
     var enabled by remember { mutableStateOf(repo.prefs.remindersEnabled) }
+
+    // targetSdk 35（Android 13+）：POST_NOTIFICATIONS 是运行时权限。
+    // 以前从未请求过，闹钟照常触发但 notify() 被系统静默丢弃，提醒等于没开。
+    val hasPermission = if (Build.VERSION.SDK_INT >= 33) {
+        ContextCompat.checkSelfPermission(
+            context, Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    } else {
+        true
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            // 旧版本已打开提醒但没权限的用户，点提示授权后必须立刻落库+重排，
+            // 否则还得再点一次「保存」才生效，很容易被当成没用。
+            enabled = true
+            repo.prefs.remindersEnabled = true
+            com.xm.habit.widget.ReminderScheduler.reschedule(context)
+            repo.changed()
+        } else {
+            Toast.makeText(context, R.string.notification_permission_denied, Toast.LENGTH_LONG).show()
+        }
+    }
+
     Row(verticalAlignment = Alignment.CenterVertically) {
         RowLabel(stringResource(R.string.daily_reminders), Modifier.weight(1f))
-        Switch(checked = enabled, onCheckedChange = { enabled = it })
+        Switch(
+            checked = enabled,
+            onCheckedChange = { want ->
+                if (want && !hasPermission && Build.VERSION.SDK_INT >= 33) {
+                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    enabled = want
+                }
+            }
+        )
     }
+    if (!hasPermission) {
+        Text(
+            stringResource(R.string.notification_permission_required),
+            modifier = Modifier.clickable {
+                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error
+        )
+    }
+
     var quietStart by remember { mutableStateOf(repo.prefs.quietStart) }
     var quietEnd by remember { mutableStateOf(repo.prefs.quietEnd) }
     OutlinedTextField(value = quietStart, onValueChange = { quietStart = it }, label = { Text(stringResource(R.string.quiet_from)) }, modifier = Modifier.fillMaxWidth())
@@ -404,6 +458,7 @@ private fun Reminders(repo: Repository) {
         repo.prefs.remindersEnabled = enabled
         repo.prefs.quietStart = quietStart
         repo.prefs.quietEnd = quietEnd
+        com.xm.habit.widget.ReminderScheduler.reschedule(context)
         repo.changed()
     }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.save)) }
 
@@ -419,45 +474,60 @@ private fun Reminders(repo: Repository) {
 @Composable
 private fun DataPanel(repo: Repository) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val jsonExported = stringResource(R.string.json_exported)
     val csvExported = stringResource(R.string.csv_exported)
     val importedMsg = stringResource(R.string.imported_habits)
     val importFailed = stringResource(R.string.import_failed)
+    val exportFailed = stringResource(R.string.export_failed)
 
+    // 导出/导入是全量查库 + 序列化 + 文件读写，绝不能跑在 UI 线程，
+    // 几千行数据就足以让界面卡死甚至 ANR。
     val exportJson = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) {
-            try {
-                ImportExport.exportJson(context, uri, repo.exportData())
-                Toast.makeText(context, jsonExported, Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                Toast.makeText(context, importFailed.format(e.message ?: ""), Toast.LENGTH_LONG).show()
+        if (uri != null) scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { ImportExport.exportJson(context, uri, repo.exportData()) }.isSuccess
             }
+            Toast.makeText(context, if (ok) jsonExported else exportFailed.format(""), Toast.LENGTH_SHORT).show()
         }
     }
     val exportCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-        if (uri != null) {
-            try {
-                ImportExport.exportCsvZip(context, uri, repo.exportData())
-                Toast.makeText(context, csvExported, Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                Toast.makeText(context, importFailed.format(e.message ?: ""), Toast.LENGTH_LONG).show()
+        if (uri != null) scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { ImportExport.exportCsvZip(context, uri, repo.exportData()) }.isSuccess
             }
+            Toast.makeText(context, if (ok) csvExported else exportFailed.format(""), Toast.LENGTH_SHORT).show()
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            try {
-                val name = uri.toString()
-                val data = if (name.contains(".json", true)) ImportExport.importJson(context, uri) else ImportExport.importCsvZip(context, uri)
-                repo.replaceAll(data)
-                Toast.makeText(context, importedMsg.format(data.habits.size), Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                Toast.makeText(context, importFailed.format(e.message ?: ""), Toast.LENGTH_LONG).show()
+        if (uri != null) scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val name = uri.toString()
+                    val data = if (name.contains(".json", true)) {
+                        ImportExport.importJson(context, uri)
+                    } else {
+                        ImportExport.importCsvZip(context, uri)
+                    }
+                    repo.replaceAll(data)
+                    data.habits.size
+                }
             }
+            val msg = result.fold(
+                onSuccess = { importedMsg.format(it) },
+                onFailure = { importFailed.format(it.message ?: "") }
+            )
+            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
         }
     }
     var confirmClear by remember { mutableStateOf(false) }
 
+    Text(
+        stringResource(R.string.backup_not_included),
+        style = MaterialTheme.typography.labelSmall,
+        color = Tone.muted
+    )
+    Spacer(Modifier.height(Space.x1))
     Button(onClick = { exportJson.launch("xmhabit-export.json") }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.export_json)) }
     Button(onClick = { exportCsv.launch("xmhabit-export.zip") }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.export_csv_zip)) }
     Button(onClick = { importLauncher.launch(arrayOf("application/json", "application/zip", "text/csv", "*/*")) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.import_backup)) }
@@ -469,8 +539,13 @@ private fun DataPanel(repo: Repository) {
             text = { Text(stringResource(R.string.delete_everything_desc)) },
             confirmButton = {
                 TextButton(onClick = {
-                    repo.replaceAll(com.xm.habit.data.BackupData())
-                    confirmClear = false
+                    // 清 7 张表 + 事务写，和导入一样不能压在主线程
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            repo.replaceAll(com.xm.habit.data.BackupData())
+                        }
+                        confirmClear = false
+                    }
                 }) { Text(stringResource(R.string.delete)) }
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) } }

@@ -6,11 +6,33 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import com.xm.habit.widget.ReminderScheduler
 import com.xm.habit.widget.WidgetUpdater
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.util.UUID
 
-class Repository(context: Context) {
+/**
+ * 进程级单例。
+ *
+ * 原来 17 处 `Repository(context)` 各自 new 一个 DbHelper，从不 close；
+ * 而且 `_version` 是实例字段，写入方和订阅方可能不是同一个实例，界面会莫名不刷新。
+ */
+object RepoHolder {
+    @Volatile
+    private var instance: Repository? = null
+
+    fun get(context: Context): Repository = instance ?: synchronized(this) {
+        instance ?: Repository(context.applicationContext).also { instance = it }
+    }
+}
+
+class Repository internal constructor(context: Context) {
     private val appContext = context.applicationContext
     private val helper = DbHelper(appContext)
     private val db get() = helper.writableDatabase
@@ -19,10 +41,20 @@ class Repository(context: Context) {
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version
 
+    // 组件刷新是 I/O + 跨进程 Binder，一次打卡原来会同步重建 5 个组件、
+    // 还顺带把所有闹钟 cancel/set 一遍，全压在 UI 线程。
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var pending: Job? = null
+
     fun changed() {
         _version.value++
-        WidgetUpdater.update(appContext)
-        ReminderScheduler.reschedule(appContext)
+        pending?.cancel()
+        pending = scope.launch {
+            // 防抖：连续操作（勾选 + 打卡 + 笔记）只刷新一次
+            delay(300)
+            WidgetUpdater.update(appContext)
+        }
+        // 闹钟不在这里重设 —— 只在提醒设置或 habit.reminderTime 真变了才重设，见 saveHabit / 设置页
     }
 
     // ---------- habits ----------
@@ -37,8 +69,22 @@ class Repository(context: Context) {
     fun habit(id: String): Habit? = db.query("habits", null, "id=?", arrayOf(id), null, null, null)
         .use { c -> if (c.moveToFirst()) c.toHabit() else null }
 
+    /**
+     * 保存习惯。
+     *
+     * ⚠️ 绝不能用 CONFLICT_REPLACE：它的语义是 DELETE + INSERT，
+     * 开了外键后会级联删光这个习惯的所有打卡/笔记/跳过记录。
+     * 一律先 update，受影响行数为 0 才 insert。
+     */
     fun saveHabit(h: Habit) {
-        db.insertWithOnConflict("habits", null, h.toValues(), SQLiteDatabase.CONFLICT_REPLACE)
+        val old = habit(h.id)
+        val values = h.toValues()
+        if (db.update("habits", values, "id=?", arrayOf(h.id)) == 0) {
+            db.insert("habits", null, values)
+        }
+        // 闹钟只在提醒时间真变了才重设。原来任何 changed()（打卡、改笔记、切主题）
+        // 都会 cancel+set 全部闹钟，纯属浪费。
+        if (old?.reminderTime != h.reminderTime) ReminderScheduler.reschedule(appContext)
         changed()
     }
 
@@ -62,6 +108,8 @@ class Repository(context: Context) {
             put("updated_at", System.currentTimeMillis())
         }
         db.update("habits", values, "id=?", arrayOf(id))
+        // 归档会改变活跃习惯列表，闹钟必须跟着重排
+        ReminderScheduler.reschedule(appContext)
         changed()
     }
 
@@ -70,6 +118,8 @@ class Repository(context: Context) {
         listOf("checks", "day_notes", "day_skips", "day_measurements").forEach {
             db.delete(it, "habit_id=?", arrayOf(id))
         }
+        // 被删习惯的闹钟还挂在系统里，不改会照常推送一条已不存在的习惯
+        ReminderScheduler.reschedule(appContext)
         changed()
     }
 
@@ -100,25 +150,38 @@ class Repository(context: Context) {
             .use { c -> if (c.moveToFirst()) c.toCheck() else null }
 
     fun setCheck(habitId: String, date: String, count: Int) {
+        // 长按面板会绕过 cycleCheck 直接调这里，未来日期必须在数据层统一拦住
+        if (date > LocalDate.now().toString()) return
         if (count <= 0) {
             db.delete("checks", "habit_id=? AND date=?", arrayOf(habitId, date))
         } else {
             val now = System.currentTimeMillis()
-            val values = ContentValues().apply {
-                put("id", UUID.randomUUID().toString())
-                put("habit_id", habitId)
-                put("date", date)
+            // 只更新可变字段，保留原来的 id 与 created_at（首次打卡时间不能被改写）
+            val patch = ContentValues().apply {
                 put("count", count)
-                put("created_at", now)
                 put("updated_at", now)
             }
-            db.insertWithOnConflict("checks", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            val where = "habit_id=? AND date=?"
+            val args = arrayOf(habitId, date)
+            if (db.update("checks", patch, where, args) == 0) {
+                db.insert("checks", null, ContentValues().apply {
+                    put("id", UUID.randomUUID().toString())
+                    put("habit_id", habitId)
+                    put("date", date)
+                    put("count", count)
+                    put("created_at", now)
+                    put("updated_at", now)
+                })
+            }
         }
         changed()
     }
 
     /** 打卡：点击逐次累加到每日目标封顶，再点归零（统一走领域逻辑）。 */
     fun cycleCheck(habitId: String, date: String) {
+        // 未来日期不允许打卡：否则周目标会虚高，热力图也会出现未来亮点。
+        // ISO 日期 yyyy-MM-dd 可以直接字典序比较。
+        if (date > LocalDate.now().toString()) return
         val h = habit(habitId) ?: return
         if (isSkipped(habitId, date)) setSkip(habitId, date, false)
         val current = check(habitId, date)?.count ?: 0
@@ -148,15 +211,22 @@ class Repository(context: Context) {
             db.delete("day_notes", "habit_id=? AND date=?", arrayOf(habitId, date))
         } else {
             val now = System.currentTimeMillis()
-            val values = ContentValues().apply {
-                put("id", UUID.randomUUID().toString())
-                put("habit_id", habitId)
-                put("date", date)
+            val where = "habit_id=? AND date=?"
+            val args = arrayOf(habitId, date)
+            val patch = ContentValues().apply {
                 put("note", text.trim())
-                put("created_at", now)
                 put("updated_at", now)
             }
-            db.insertWithOnConflict("day_notes", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            if (db.update("day_notes", patch, where, args) == 0) {
+                db.insert("day_notes", null, ContentValues().apply {
+                    put("id", UUID.randomUUID().toString())
+                    put("habit_id", habitId)
+                    put("date", date)
+                    put("note", text.trim())
+                    put("created_at", now)
+                    put("updated_at", now)
+                })
+            }
         }
         changed()
     }
@@ -172,14 +242,17 @@ class Repository(context: Context) {
             .use { it.count > 0 && it.moveToFirst() }
 
     fun setSkip(habitId: String, date: String, skipped: Boolean) {
+        if (date > LocalDate.now().toString()) return
         if (skipped) {
-            val values = ContentValues().apply {
-                put("id", UUID.randomUUID().toString())
-                put("habit_id", habitId)
-                put("date", date)
-                put("created_at", System.currentTimeMillis())
+            // 重复设置休息日不应重置 created_at，也不该走 REPLACE
+            if (!isSkipped(habitId, date)) {
+                db.insert("day_skips", null, ContentValues().apply {
+                    put("id", UUID.randomUUID().toString())
+                    put("habit_id", habitId)
+                    put("date", date)
+                    put("created_at", System.currentTimeMillis())
+                })
             }
-            db.insertWithOnConflict("day_skips", null, values, SQLiteDatabase.CONFLICT_REPLACE)
         } else {
             db.delete("day_skips", "habit_id=? AND date=?", arrayOf(habitId, date))
         }
@@ -199,16 +272,24 @@ class Repository(context: Context) {
             .use { c -> if (c.moveToFirst()) c.toMeasurement() else null }
 
     fun saveMeasurement(m: DayMeasurement) {
-        val values = ContentValues().apply {
-            put("id", UUID.randomUUID().toString())
-            put("habit_id", m.habitId)
-            put("date", m.date)
+        val where = "habit_id=? AND date=?"
+        val args = arrayOf(m.habitId, m.date)
+        val patch = ContentValues().apply {
             put("value", m.value)
             put("duration_seconds", m.durationSeconds)
-            put("created_at", m.createdAt)
             put("updated_at", System.currentTimeMillis())
         }
-        db.insertWithOnConflict("day_measurements", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        if (db.update("day_measurements", patch, where, args) == 0) {
+            db.insert("day_measurements", null, ContentValues().apply {
+                put("id", UUID.randomUUID().toString())
+                put("habit_id", m.habitId)
+                put("date", m.date)
+                put("value", m.value)
+                put("duration_seconds", m.durationSeconds)
+                put("created_at", m.createdAt)
+                put("updated_at", System.currentTimeMillis())
+            })
+        }
         changed()
     }
 
@@ -234,7 +315,9 @@ class Repository(context: Context) {
             put("created_at", r.createdAt)
             put("updated_at", System.currentTimeMillis())
         }
-        db.insertWithOnConflict("weekly_reviews", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        if (db.update("weekly_reviews", values, "id=?", arrayOf(r.id)) == 0) {
+            db.insert("weekly_reviews", null, values)
+        }
         changed()
     }
 
@@ -247,14 +330,19 @@ class Repository(context: Context) {
 
     fun setting(key: String, default: String = ""): String {
         db.query("settings", null, "key=?", arrayOf(key), null, null, null).use { c ->
-            if (c.moveToFirst()) return c.getString(c.getColumnIndexOrThrow("value"))
+            if (c.moveToFirst()) {
+                val v: String? = c.getString(c.getColumnIndexOrThrow("value"))
+                if (v != null) return v
+            }
         }
         return default
     }
 
     fun setSetting(key: String, value: String) {
         val values = ContentValues().apply { put("key", key); put("value", value) }
-        db.insertWithOnConflict("settings", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        if (db.update("settings", values, "key=?", arrayOf(key)) == 0) {
+            db.insert("settings", null, values)
+        }
         changed()
     }
 
@@ -270,9 +358,22 @@ class Repository(context: Context) {
     )
 
     fun replaceAll(data: BackupData) {
+        // 开着外键后，引用不存在习惯的子表行会让 insert 抛 SQLiteConstraintException，
+        // 整笔回滚还把英文异常甩给用户。导入前先给出可读的中文提示。
+        val ids = data.habits.map { it.id }.toSet()
+        fun checkRef(kind: String, habitId: String) {
+            require(habitId in ids) { "备份中的${kind}引用了不存在的习惯（${habitId}）" }
+        }
+        data.checks.forEach { checkRef("打卡记录", it.habitId) }
+        data.notes.forEach { checkRef("笔记", it.habitId) }
+        data.skips.forEach { checkRef("休息日", it.habitId) }
+        data.measurements.forEach { checkRef("测量记录", it.habitId) }
+
         db.beginTransaction()
         try {
-            listOf("habits", "checks", "day_notes", "day_skips", "day_measurements", "weekly_reviews", "settings")
+            // 先删子表再删父表。开着外键时顺序反了会触发级联删除，
+            // 虽然后果一样（都要清空），但显式顺序更可控、迁移后也不会踩到新约束。
+            listOf("checks", "day_notes", "day_skips", "day_measurements", "weekly_reviews", "settings", "habits")
                 .forEach { db.delete(it, null, null) }
             data.habits.forEach { db.insert("habits", null, it.toValues()) }
             data.checks.forEach { db.insert("checks", null, it.toValues()) }
@@ -281,15 +382,16 @@ class Repository(context: Context) {
             data.measurements.forEach { db.insert("day_measurements", null, it.toValues()) }
             data.reviews.forEach { db.insert("weekly_reviews", null, it.toValues()) }
             data.settings.forEach { (k, v) ->
-                db.insertWithOnConflict("settings", null, ContentValues().apply {
+                db.insert("settings", null, ContentValues().apply {
                     put("key", k); put("value", v)
-                }, SQLiteDatabase.CONFLICT_REPLACE)
+                })
             }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
         prefs.applyAll(data.settings)
+        ReminderScheduler.reschedule(appContext)
         changed()
     }
 }
