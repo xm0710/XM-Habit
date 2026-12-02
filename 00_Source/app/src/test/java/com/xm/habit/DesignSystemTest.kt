@@ -60,9 +60,50 @@ class DesignSystemTest {
         val palettes = theme.substringAfter("val PALETTES = listOf(").substringBefore("\nfun palette")
         assertEquals("4 套主题各自定义 onSurface", 4, Regex("onSurface = Color\\(").findAll(palettes).count())
         assertEquals("4 套主题各自定义次要文字色", 4, Regex("onSurfaceMuted = Color\\(").findAll(palettes).count())
+        assertEquals("4 套主题各自定义最弱文字色", 4, Regex("onSurfaceFaint = Color\\(").findAll(palettes).count())
         assertTrue("应用主题使用主题文字色", theme.contains("onSurface = p.onSurface"))
         assertTrue("次要文字走 onSurfaceVariant", theme.contains("onSurfaceVariant = p.onSurfaceMuted"))
         assertFalse("不再硬编码浅色主题文字", theme.contains("onSurface = Color(0xFF1B2226)"))
+    }
+
+    @Test
+    fun `every palette defines surfaceVariant so cards are not purple gray`() {
+        val theme = src("ui/Theme.kt")
+        val palettes = theme.substringAfter("val PALETTES = listOf(").substringBefore("\nfun palette")
+        // 不定义的话 MaterialTheme 会回落默认紫灰，暖白主题上铺出一片薰衣草色
+        assertEquals("4 套主题各自定义容器色", 4, Regex("surfaceVariant = Color\\(").findAll(palettes).count())
+        assertTrue("colorScheme 接上容器色", theme.contains("surfaceVariant = p.surfaceVariant"))
+    }
+
+    @Test
+    fun `text colors go through the Tone layer instead of ad hoc alpha`() {
+        val d = src("ui/Dimens.kt")
+        listOf("strong", "muted", "faint", "hairline", "track").forEach {
+            assertTrue("缺少语义色 $it", d.contains("val $it: Color"))
+        }
+        listOf("ui/HomeScreen.kt", "ui/TodayScreen.kt", "ui/StatsScreen.kt", "ui/SettingsScreen.kt").forEach { path ->
+            assertFalse("$path 里仍有手写 onSurface 透明度", src(path).contains("onSurface.copy(alpha"))
+        }
+    }
+
+    @Test
+    fun `small hit targets are wrapped up to the touch minimum`() {
+        val dim = src("ui/Dimens.kt")
+        assertTrue("声明触控下限", dim.contains("val minTouchTarget = Size.touch"))
+        assertTrue("问号热区套到下限", src("ui/HelpTip.kt").contains(".size(minTouchTarget)"))
+        assertFalse("网格里不再有 22dp 齿轮热区", src("ui/HomeScreen.kt").contains(".size(22.dp)"))
+        assertTrue("热力图格子放大", src("ui/StatsScreen.kt").contains(".size(18.dp)"))
+    }
+
+    @Test
+    fun `habit editor guards destructive and unsaved actions`() {
+        val editor = src("ui/HabitEditorScreen.kt")
+        assertTrue("删除前二次确认", editor.contains("confirmDelete"))
+        assertTrue("确认弹窗文案", editor.contains("R.string.delete_confirm_desc"))
+        assertTrue("有改动时关闭要拦截", editor.contains("confirmClose"))
+        assertTrue("方向选择有选中态", editor.contains("if (selected) MaterialTheme.colorScheme.primary else Color.Transparent"))
+        assertTrue("名称留空置错误态", editor.contains("isError = nameTouched && name.isBlank()"))
+        assertTrue("色板自动换行不裁切", editor.contains("FlowRow("))
     }
 
     // ---------- 小组件 ----------

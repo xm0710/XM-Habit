@@ -58,29 +58,39 @@ class DomainLogicTest {
     // ---------- 打卡计数 ----------
 
     @Test
-    fun `atLeast tap increments one by one up to target then resets`() {
+    fun `atLeast tap increments one by one up to target then stops`() {
         val target = 8
         assertEquals(1, CheckLogic.nextCount(0, target, "atLeast", false))
         assertEquals(2, CheckLogic.nextCount(1, target, "atLeast", false))
         assertEquals(7, CheckLogic.nextCount(6, target, "atLeast", false))
         assertEquals(8, CheckLogic.nextCount(7, target, "atLeast", false))
-        assertEquals(0, CheckLogic.nextCount(8, target, "atLeast", false)) // 第 9 次归零
+        // 到顶即停：再点不会归零，避免误触把当天记录清零
+        assertEquals(8, CheckLogic.nextCount(8, target, "atLeast", false))
     }
 
     @Test
-    fun `atMost tap increments to cap then resets`() {
+    fun `atMost tap increments to cap then stops`() {
         assertEquals(1, CheckLogic.nextCount(0, 3, "atMost", false))
         assertEquals(3, CheckLogic.nextCount(2, 3, "atMost", false))
-        assertEquals(0, CheckLogic.nextCount(3, 3, "atMost", false))
+        assertEquals(3, CheckLogic.nextCount(3, 3, "atMost", false))
     }
 
     @Test
     fun `overshoot raises cap so count can exceed daily target`() {
         // allowOvershoot: cap = max(target+3, 9)
         assertEquals(9, CheckLogic.nextCount(8, 2, "atLeast", true)) // 8 -> 9 (cap=9)
-        assertEquals(0, CheckLogic.nextCount(9, 2, "atLeast", true)) // 到顶归零
+        assertEquals(9, CheckLogic.nextCount(9, 2, "atLeast", true)) // 到顶保持，不归零
         // 不允许超额时封顶在 target
-        assertEquals(0, CheckLogic.nextCount(2, 2, "atLeast", false))
+        assertEquals(2, CheckLogic.nextCount(2, 2, "atLeast", false))
+    }
+
+    @Test
+    fun `tapping at cap never wipes an existing record`() {
+        // 数据安全回归：任何一次点击都不能把已有计数变成 0
+        listOf(0, 1, 5, 9, 20).forEach { current ->
+            val next = CheckLogic.nextCount(current, 3, "atLeast", false)
+            assertTrue("count=$current 点击后不应归零", next > 0)
+        }
     }
 
     @Test

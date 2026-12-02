@@ -83,6 +83,17 @@ class LocalizationTest {
     }
 
     @Test
+    fun `language picker only offers languages that have real resources`() {
+        val settings = File(moduleRoot, "src/main/java/com/xm/habit/ui/SettingsScreen.kt").readText()
+        // 选 English 无 values-en 会回落中文、选 Deutsch 只有 4 条，都不该出现在选项里
+        assertFalse("不应再提供 English 选项", settings.contains("R.string.english"))
+        assertFalse("不应再提供 Deutsch 选项", settings.contains("R.string.german"))
+        assertFalse("未完成翻译的语言目录应删除", File(moduleRoot, "src/main/res/values-de").exists())
+        assertFalse("空的 values-zh 目录应删除", File(moduleRoot, "src/main/res/values-zh").exists())
+        assertTrue("旧偏好里的 en/de 归一化为中文", settings.contains("normalizedLanguage"))
+    }
+
+    @Test
     fun `Chinese string resource set is valid XML structure`() {
         val xml = stringsXml()
         assertTrue(xml.trimStart().startsWith("<?xml"))

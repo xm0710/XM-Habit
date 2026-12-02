@@ -1,5 +1,8 @@
 package com.xm.habit.ui
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -56,6 +59,36 @@ object Radius {
 
     /** 胶囊：取足够大的值即可 */
     val pill = 999.dp
+}
+
+/**
+ * 语义文字色与线条色。
+ *
+ * 规范：文字只用三档，**不要在调用点再手写 alpha**——
+ * 之前 `onSurface.copy(alpha = 0.35~0.6f)` 散落 23 处，导致每套主题的对比度各说各话。
+ *
+ * - [strong]  正文、标题：用 onSurface
+ * - [muted]   说明、副标题、单位：用 onSurfaceVariant（每套主题都配到 ≥4.5:1）
+ * - [faint]   极次要（禁用态、未来日期）：仅在 muted 不够收敛时使用
+ * - [hairline] 分隔线、描边
+ * - [track]   进度条/滑轨底色
+ */
+object Tone {
+    val strong: Color
+        @Composable get() = MaterialTheme.colorScheme.onSurface
+
+    val muted: Color
+        @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+
+    /** 极次要（禁用态、未来日期、辅助说明）：每套主题单独配，保证 ≥4.5:1 */
+    val faint: Color
+        @Composable get() = LocalPalette.current.onSurfaceFaint
+
+    val hairline: Color
+        @Composable get() = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+
+    val track: Color
+        @Composable get() = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
 }
 
 /** 同心圆角：内圆角 = max(0, 外圆角 - 内边距)。嵌套卡片必须用它算内层。 */

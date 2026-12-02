@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">SevenGrid</string>
-    <string name="widget_week_label">SevenGrid · Woche</string>
-    <string name="widget_today_label">SevenGrid · Heute</string>
-    <string name="notification_channel">Erinnerungen</string>
-</resources>

@@ -32,9 +32,10 @@ class AppSettingsTest {
     @Test
     fun `home screen offers a per habit edit entry`() {
         val home = src("ui/HomeScreen.kt")
-        assertTrue("点击编辑图标回调该习惯", home.contains("onEditHabit(habit.id)"))
+        assertTrue("点击名称列回调该习惯", home.contains("onEditHabit(habit.id)"))
         assertTrue("有编辑入口文案", home.contains("R.string.edit_habit_desc"))
-        assertTrue("入口紧跟位置：名称列宽度调整", home.contains("width(104.dp)"))
+        assertTrue("名称列即编辑入口（整列热区）", home.contains("width(NAME_W)"))
+        assertFalse("不再有 22dp 的齿轮小热区", home.contains(".size(22.dp)"))
         assertTrue("MainActivity 接上编辑路由", src("ui/MainActivity.kt").contains("onEditHabit = { id ->"))
     }
 

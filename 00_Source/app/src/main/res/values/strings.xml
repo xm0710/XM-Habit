@@ -12,6 +12,7 @@
     <!-- 周网格 / 快捷编辑 -->
     <string name="add_habit">添加习惯</string>
     <string name="no_active_habits">还没有进行中的习惯，添加第一个吧</string>
+    <string name="no_active_habits_hint">从一件小事开始，比如「喝水」「早睡」「散步」。</string>
     <string name="tap_checkin_hint">点格子打卡，长按可编辑数值、笔记或休息日</string>
     <string name="habit">习惯</string>
     <string name="count">次数</string>
@@ -69,6 +70,23 @@
     <string name="archive">归档</string>
     <string name="restore">恢复</string>
     <string name="delete_permanently">永久删除</string>
+    <!-- 编辑器：校验、放弃修改、删除确认、色板与图标读屏文案 -->
+    <string name="name_required">请先填写习惯名称</string>
+    <string name="discard_changes">放弃未保存的修改？</string>
+    <string name="discard_changes_desc">关闭后本次修改不会保留。</string>
+    <string name="keep_editing">继续编辑</string>
+    <string name="discard">放弃</string>
+    <string name="delete_confirm_title">永久删除这个习惯？</string>
+    <string name="delete_confirm_desc">该习惯的全部打卡记录、笔记与统计会被一并删除，且无法恢复。</string>
+    <string name="swatch_color">颜色 %1$s</string>
+    <string name="swatch_icon">图标 %1$s</string>
+    <string name="swatch_icon_none">无图标</string>
+    <!-- 编辑器分组标题 -->
+    <string name="section_basic">基本信息</string>
+    <string name="section_goal">目标</string>
+    <string name="goal_direction">目标方向</string>
+    <string name="advanced_options">更多选项</string>
+    <string name="advanced_options_desc">单位、时长、提醒、线索、跳过的星期</string>
 
     <!-- 引导页 -->
     <string name="onboarding_title">XM Habit</string>
@@ -197,6 +215,8 @@
     <string name="week_back_today">回到本周</string>
     <string name="week_current_label">本周</string>
     <string name="week_history_label">历史周</string>
+    <!-- 格子读屏文案：必须带习惯名与日期，否则 TalkBack 只会念出「✓」 -->
+    <string name="check_cell_desc">%1$s，%2$s，已完成 %3$d 次</string>
 
     <!-- 今日页：滑动验证式打卡 -->
     <string name="slide_to_checkin">滑动完成</string>
@@ -221,6 +241,10 @@
     <string name="stats_month_met_label">近一月达标</string>
     <string name="stats_weeks_value">%1$d 周</string>
     <string name="system_default">跟随系统</string>
+    <string name="about_version">版本 %1$s</string>
+    <string name="widgets_count">%1$d 种</string>
+    <string name="habits_count">%1$d 个</string>
+    <string name="language_note">其他语言会在翻译完成后开放，不放空选项。</string>
     <string name="app_display_name_label">应用内名称</string>
     <string name="app_display_name_hint">例如：我的每日打卡</string>
     <string name="app_launcher_note">桌面图标名受 Android 限制，只能从上方预置名称里选；这里填写的名称会用在应用内部（关于页、设置页等处），随改随生效。</string>

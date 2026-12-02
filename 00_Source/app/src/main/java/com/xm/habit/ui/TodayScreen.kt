@@ -91,12 +91,12 @@ fun TodayScreen(repo: Repository, onAddHabit: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = Space.screenH, vertical = Space.x3)
     ) {
-        Text(stringResource(R.string.tab_today), style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(R.string.tab_today), style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(Space.x1))
         Text(
             "${todayDate.monthValue} 月 ${todayDate.dayOfMonth} 日 · ${WeekUtils.labels()[weekDates.indexOf(todayDate).coerceAtLeast(0)]}",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = Tone.muted
         )
         Spacer(Modifier.height(Space.x3))
 
@@ -123,7 +123,7 @@ fun TodayScreen(repo: Repository, onAddHabit: () -> Unit) {
                             Modifier
                                 .fillMaxWidth()
                                 .height(1.dp)
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                                .background(Tone.hairline)
                         )
                     }
                     HabitBlock(
@@ -161,7 +161,7 @@ fun TodayScreen(repo: Repository, onAddHabit: () -> Unit) {
                     Text(
                         "${checks[habit.id]?.count ?: 0}/${habit.dailyTarget}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        color = Tone.muted
                     )
                 }
             }
@@ -169,7 +169,7 @@ fun TodayScreen(repo: Repository, onAddHabit: () -> Unit) {
 
         Spacer(Modifier.height(Space.x4))
         Button(onClick = onAddHabit, Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_habit)) }
-        Text(stringResource(R.string.version_marker, version), style = MaterialTheme.typography.labelSmall)
+        Spacer(Modifier.height(Space.x2))
     }
 
     quick?.let { (habit, date) ->
@@ -193,7 +193,9 @@ private fun HabitBlock(
         Row(
             Modifier
                 .fillMaxWidth()
-                .combinedClickable(onClick = {}, onLongClick = onLongPress),
+                // 原先 onClick 是空的：点名称毫无反应，快捷编辑只能靠长按这个无提示的手势。
+                // 现在点击与长按都打开同一个面板，行为可被点按发现。
+                .combinedClickable(onClick = onLongPress, onLongClick = onLongPress),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(habit.icon ?: "·", modifier = Modifier.width(Size.x1), color = habitTint(habit.color))
@@ -383,8 +385,8 @@ private fun WeekDayStrip(dates: List<LocalDate>, today: LocalDate) {
                     style = MaterialTheme.typography.titleSmall.copy(fontFamily = MonoFamily),
                     color = when {
                         isToday -> MaterialTheme.colorScheme.onPrimary
-                        isFuture -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
-                        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                        isFuture -> Tone.faint
+                        else -> Tone.strong
                     }
                 )
             }

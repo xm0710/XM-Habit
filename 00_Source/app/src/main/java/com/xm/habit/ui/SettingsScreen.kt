@@ -140,7 +140,7 @@ fun SettingsScreen(repo: Repository, onEditHabit: (String?) -> Unit, onOpenNotes
             .verticalScroll(rememberScrollState())
             .padding(horizontal = Space.screenH, vertical = Space.x3)
     ) {
-        Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(Space.x4))
 
         val groups = listOf(
@@ -161,14 +161,16 @@ fun SettingsScreen(repo: Repository, onEditHabit: (String?) -> Unit, onOpenNotes
             SUB_UPDATE to Icons.Filled.SystemUpdateAlt,
             SUB_ABOUT to Icons.Filled.Favorite
         )
-        // 右侧值预览：让每行都有信息量，而不是空着一条箭头
+        // 右侧值预览：让每行都有信息量，而不是空着一条箭头。
+        // 涉及数字的文案走带占位符的字符串，避免英文/其他语言下露出中文量词。
         val values = mapOf(
             SUB_THEMES to stringResource(palette(currentThemeName(repo)).labelRes),
             SUB_APPNAME to AppAlias.label(context, repo.prefs.appAlias),
             SUB_LANGUAGE to languageLabel(repo.prefs.language),
             SUB_WEEKSTART to stringResource(R.string.monday),
-            SUB_WIDGETS to "5 种",
-            SUB_HABITS to "${repo.habits(true).size} 个"
+            SUB_WIDGETS to stringResource(R.string.widgets_count, 5),
+            // remember(version) 里读一次：既拿到最新数量，也注册快照依赖（归档后回到设置页立即更新）
+            SUB_HABITS to stringResource(R.string.habits_count, remember(version) { repo.habits(true).size })
         )
 
         groups.forEach { group ->
@@ -195,7 +197,7 @@ fun SettingsScreen(repo: Repository, onEditHabit: (String?) -> Unit, onOpenNotes
                                     .padding(start = Space.x1 + Space.x3 + Size.x2 + Space.x3)
                                     .fillMaxWidth()
                                     .height(1.dp)
-                                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                                    .background(Tone.hairline)
                             )
                         }
                     }
@@ -206,11 +208,11 @@ fun SettingsScreen(repo: Repository, onEditHabit: (String?) -> Unit, onOpenNotes
 
         Spacer(Modifier.height(Space.x2))
         Text(
-            stringResource(R.string.version_marker, version),
+            stringResource(R.string.about_version, appVersionName()),
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.fillMaxWidth(),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = Tone.muted
         )
     }
 }
@@ -251,7 +253,7 @@ private fun SettingsRow(
             Text(
                 value,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Tone.muted,
                 maxLines = 1
             )
             Spacer(Modifier.width(Space.x1))
@@ -259,18 +261,63 @@ private fun SettingsRow(
         Icon(
             imageVector = Icons.Filled.ChevronRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            tint = Tone.muted,
             modifier = Modifier.size(Size.x1)
         )
     }
 }
 
+/** 读取当前安装包的 versionName，供设置页底部与「关于」使用。 */
 @Composable
-private fun languageLabel(code: String): String = when (code) {
-    "en" -> "English"
-    "de" -> "Deutsch"
+private fun appVersionName(): String {
+    val context = LocalContext.current
+    return remember {
+        @Suppress("DEPRECATION")
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
+    }
+}
+
+/**
+ * 语言名。
+ *
+ * 只保留真的有资源的选项：`values-en` 从未存在（选 English 实际回落到中文），
+ * `values-de` 只有 4 条。列表里出现选不动的语言，比不提供多语言更糟。
+ * 旧版本存过的 en/de 统一按中文处理。
+ */
+private fun normalizedLanguage(code: String): String = if (code == "system") "system" else "zh"
+
+@Composable
+private fun languageLabel(code: String): String = when (normalizedLanguage(code)) {
     "system" -> stringResource(R.string.system_default)
-    else -> "简体中文"
+    else -> stringResource(R.string.chinese)
+}
+
+@Composable
+private fun Language(repo: Repository) {
+    val current = normalizedLanguage(repo.prefs.language)
+    listOf(
+        "zh" to R.string.chinese,
+        "system" to R.string.system_default
+    ).forEach { (code, labelRes) ->
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable {
+                    repo.prefs.language = code
+                    AppCompatDelegate.setApplicationLocales(
+                        if (code == "system") LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(code)
+                    )
+                    repo.changed()
+                }
+                .padding(Space.x3),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RowLabel(stringResource(labelRes), Modifier.weight(1f))
+            if (current == code) Text("✓", color = MaterialTheme.colorScheme.primary)
+        }
+    }
+    Spacer(Modifier.height(Space.x2))
+    Text(stringResource(R.string.language_note), style = MaterialTheme.typography.bodySmall, color = Tone.muted)
 }
 
 @Composable
@@ -279,11 +326,11 @@ private fun RowLabel(text: String, modifier: Modifier = Modifier) = Text(text, s
 @Composable
 private fun ManageHabits(repo: Repository, onEditHabit: (String?) -> Unit) {
     val version by repo.version.collectAsState()
-    val habits = repo.habits(true)
-    Spacer(Modifier.height(8.dp))
+    val habits = remember(version) { repo.habits(true) }
+    Spacer(Modifier.height(Space.x2))
     Button(onClick = { onEditHabit(null) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_habit)) }
     habits.forEach { h ->
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = Space.x2), verticalAlignment = Alignment.CenterVertically) {
             Text("${h.icon ?: ""} ${h.name}${if (h.archivedAt != null) "（${stringResource(R.string.archive)}）" else ""}", modifier = Modifier.weight(1f))
             TextButton(onClick = { onEditHabit(h.id) }) { Text(stringResource(R.string.edit_habit)) }
             TextButton(onClick = { repo.archiveHabit(h.id, h.archivedAt == null) }) {
@@ -291,7 +338,6 @@ private fun ManageHabits(repo: Repository, onEditHabit: (String?) -> Unit) {
             }
         }
     }
-    Text(stringResource(R.string.version_marker, version), style = MaterialTheme.typography.labelSmall)
 }
 
 @Composable
@@ -311,7 +357,7 @@ private fun Themes(repo: Repository) {
                 )
                 .then(
                     if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
-                    else Modifier.border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+                    else Modifier.border(1.dp, Tone.hairline, RoundedCornerShape(12.dp))
                 )
                 .clickable { repo.prefs.theme = p.name; repo.changed() }
                 .padding(14.dp),
@@ -331,7 +377,7 @@ private fun Themes(repo: Repository) {
         }
     }
     Spacer(Modifier.height(8.dp))
-    Text(stringResource(R.string.theme_applied_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+    Text(stringResource(R.string.theme_applied_hint), style = MaterialTheme.typography.bodySmall, color = Tone.muted)
 }
 
 @Composable
@@ -344,34 +390,7 @@ private fun WeekStart() {
 }
 
 @Composable
-private fun Language(repo: Repository) {
-    listOf(
-        "zh" to R.string.chinese,
-        "system" to R.string.system,
-        "en" to R.string.english,
-        "de" to R.string.german
-    ).forEach { (code, labelRes) ->
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable {
-                    repo.prefs.language = code
-                    AppCompatDelegate.setApplicationLocales(
-                        if (code == "system") LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(code)
-                    )
-                    repo.changed()
-                }
-                .padding(12.dp)
-        ) {
-            RowLabel(stringResource(labelRes), Modifier.weight(1f))
-            if (repo.prefs.language == code) Text("✓")
-        }
-    }
-}
-
-@Composable
 private fun Reminders(repo: Repository) {
-    val version by repo.version.collectAsState()
     var enabled by remember { mutableStateOf(repo.prefs.remindersEnabled) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         RowLabel(stringResource(R.string.daily_reminders), Modifier.weight(1f))
@@ -395,7 +414,6 @@ private fun Reminders(repo: Repository) {
         OutlinedTextField(value = time, onValueChange = { time = it }, label = { Text(habit.name) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         TextButton(onClick = { repo.saveHabit(habit.copy(reminderTime = time.ifBlank { null })) }) { Text(stringResource(R.string.save) + " ${habit.name}") }
     }
-    Text(stringResource(R.string.version_marker, version), style = MaterialTheme.typography.labelSmall)
 }
 
 @Composable
@@ -480,12 +498,12 @@ private fun UpdatePanel(repo: Repository) {
     var found by remember { mutableStateOf<com.xm.habit.domain.UpdateChecker.Release?>(null) }
 
     Text(stringResource(R.string.update_hint), style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+        color = Tone.muted)
     Spacer(Modifier.height(12.dp))
     Text(
         stringResource(R.string.update_repo_locked),
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+        color = Tone.muted
     )
     Spacer(Modifier.height(2.dp))
     Text(
@@ -496,7 +514,7 @@ private fun UpdatePanel(repo: Repository) {
     Text(
         stringResource(R.string.update_repo_locked_hint),
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+        color = Tone.muted
     )
     Spacer(Modifier.height(8.dp))
     Button(
@@ -536,7 +554,7 @@ private fun UpdatePanel(repo: Repository) {
     }
     Spacer(Modifier.height(12.dp))
     Text(stringResource(R.string.update_install_note), style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+        color = Tone.muted)
 }
 
 @Composable

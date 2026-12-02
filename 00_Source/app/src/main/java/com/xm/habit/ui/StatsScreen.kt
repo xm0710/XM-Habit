@@ -51,13 +51,26 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-private val HEAT_BG = Color(0xFF141C1F)
-private val EMPTY_CELL = Color(0xFF2A373B)
-private val SELECTED_BORDER = Color(0xFFFFFFFF)
-private val HEAT_COLORS = listOf(
-    Color(0xFF2A373B), Color(0xFF2E6B57), Color(0xFF3FA37B), Color(0xFF5FD3A0), Color(0xFF8FE8BE)
-)
 private const val HEAT_WEEKS = 5
+
+/**
+ * 热力图色阶：由当前主题的 surfaceVariant → primary 插值生成。
+ *
+ * 原来这里把底色和 5 档绿写死在代码里，只有深墨主题成立；
+ * 暖白/苔绿/少女粉进详情页都会撞出一块深色卡，等于 4 套主题里有 3 套破相。
+ */
+@Composable
+private fun heatScale(): List<Color> {
+    val empty = MaterialTheme.colorScheme.surfaceVariant
+    val accent = MaterialTheme.colorScheme.primary
+    return listOf(
+        empty,
+        lerp(empty, accent, 0.30f),
+        lerp(empty, accent, 0.55f),
+        lerp(empty, accent, 0.80f),
+        accent
+    )
+}
 
 /** 单个习惯的全部统计（卡片正面与详情页共用，避免两处口径不一致）。 */
 private data class HabitFacts(
@@ -141,32 +154,32 @@ private fun StatsList(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        Text(stringResource(R.string.tab_stats), style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(4.dp))
+        Text(stringResource(R.string.tab_stats), style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(Space.x1))
         if (habits.isEmpty()) {
             Text(
                 stringResource(R.string.stats_empty),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                color = Tone.muted
             )
         } else {
             Text(
                 stringResource(R.string.stats_overview, habits.size, grandTotal),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                color = Tone.muted
             )
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(Space.x3))
 
         habits.forEach { habit ->
             val f = facts[habit.id] ?: return@forEach
             HabitBankCard(habit = habit, facts = f, onOpen = { onOpen(habit) })
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Space.x3))
         }
 
         val reviews = repo.reviews().take(8).reversed()
         if (reviews.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(Space.x2))
             Text(stringResource(R.string.mood_recent_weeks), style = MaterialTheme.typography.titleMedium)
             reviews.forEach { r ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -175,22 +188,21 @@ private fun StatsList(
                         Modifier
                             .width(120.dp)
                             .height(12.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(Radius.sm))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                     ) {
                         Box(
                             Modifier
                                 .fillMaxWidth(((r.mood ?: 0) / 5f).coerceIn(0f, 1f))
                                 .height(12.dp)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(Radius.sm))
                                 .background(MaterialTheme.colorScheme.primary)
                         )
                     }
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
-        Text(stringResource(R.string.version_marker, repo.version.collectAsState().value), style = MaterialTheme.typography.labelSmall)
+        Spacer(Modifier.height(Space.x4))
     }
 }
 
@@ -212,8 +224,10 @@ private fun HabitBankCard(habit: Habit, facts: HabitFacts, onOpen: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .height(152.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(Radius.xl))
             .background(Brush.linearGradient(listOf(base, deep)))
+            // 整张卡都能点：原来只有右侧 40dp 竖条可点，点卡面毫无反应
+            .clickable(onClick = onOpen),
     ) {
         Row(Modifier.fillMaxWidth().fillMaxHeight()) {
             Column(
@@ -331,16 +345,16 @@ private fun HabitDetail(
 
         Text(
             "${habit.icon ?: ""} ${habit.name}",
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Text(
             stringResource(R.string.stats_detail_head, stringResource(R.string.tab_stats)),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+            color = Tone.muted
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(Space.x3))
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatTile(stringResource(R.string.stats_total_checks), facts.totalChecks.toString(), tint, Modifier.weight(1f))
@@ -353,9 +367,9 @@ private fun HabitDetail(
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                .padding(14.dp)
+                .clip(RoundedCornerShape(Radius.lg))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                .padding(Space.x3)
         ) {
             Text(stringResource(R.string.weekly_total, facts.thisWeekTotal), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
@@ -363,14 +377,14 @@ private fun HabitDetail(
                 Modifier
                     .fillMaxWidth()
                     .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(EMPTY_CELL)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Tone.track)
             ) {
                 Box(
                     Modifier
                         .fillMaxWidth((facts.thisWeekTotal.toFloat() / weekCap).coerceIn(0f, 1f))
                         .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
+                        .clip(RoundedCornerShape(2.dp))
                         .background(tint)
                 )
             }
@@ -379,7 +393,7 @@ private fun HabitDetail(
                 stringResource(R.string.stats_month_met, facts.monthMetWeeks) + " · " +
                     stringResource(R.string.stats_notes_count, facts.noteCount),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                color = Tone.muted
             )
         }
         Spacer(Modifier.height(14.dp))
@@ -391,8 +405,8 @@ private fun HabitDetail(
         }
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.heatmap_legend_less), style = MaterialTheme.typography.labelSmall)
-            HEAT_COLORS.forEach { c ->
+            Text(stringResource(R.string.heatmap_legend_less), style = MaterialTheme.typography.labelSmall, color = Tone.muted)
+            heatScale().forEach { c ->
                 Box(
                     Modifier
                         .padding(horizontal = 2.dp)
@@ -401,7 +415,7 @@ private fun HabitDetail(
                         .background(c)
                 )
             }
-            Text(stringResource(R.string.heatmap_legend_more), style = MaterialTheme.typography.labelSmall)
+            Text(stringResource(R.string.heatmap_legend_more), style = MaterialTheme.typography.labelSmall, color = Tone.muted)
         }
 
         Spacer(Modifier.height(16.dp))
@@ -418,8 +432,7 @@ private fun HabitDetail(
             stringResource(R.string.stats_created_at, "").trim(),
             Instant.ofEpochMilli(habit.createdAt).atZone(ZoneId.systemDefault()).toLocalDate().toString()
         )
-        Spacer(Modifier.height(16.dp))
-        Text(stringResource(R.string.version_marker, version), style = MaterialTheme.typography.labelSmall)
+        Spacer(Modifier.height(Space.x4))
     }
 }
 
@@ -427,9 +440,9 @@ private fun HabitDetail(
 private fun StatTile(label: String, value: String, tint: Color, modifier: Modifier = Modifier) {
     Column(
         modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(Radius.lg))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-            .padding(vertical = 12.dp),
+            .padding(vertical = Space.x3),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(value, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = MonoFamily), color = tint)
@@ -437,7 +450,7 @@ private fun StatTile(label: String, value: String, tint: Color, modifier: Modifi
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            color = Tone.muted,
             textAlign = TextAlign.Center
         )
     }
@@ -450,7 +463,7 @@ private fun InfoRow(label: String, value: String) {
             label,
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+            color = Tone.muted
         )
         Text(value, style = MaterialTheme.typography.bodyMedium)
     }
@@ -464,22 +477,29 @@ private fun habitTint(hex: String): Color = try {
     MaterialTheme.colorScheme.primary
 }
 
-/** 深色圆角卡片内的贡献矩阵：列为周、行为周一到周日，颜色深浅代表完成度。 */
+/**
+ * 主题内的贡献矩阵：列为周、行为周一到周日，颜色深浅代表完成度。
+ *
+ * 底色与色阶全部来自当前主题，所以四套配色下都不会撞出色块。
+ * 格子从 14dp 提到 18dp——14dp 的点击目标连手指肚都盖不住。
+ */
 @Composable
 private fun HeatmapCard(
     cells: List<HeatmapData.Cell>,
     selectedDate: java.time.LocalDate?,
     onCellClick: (HeatmapData.Cell) -> Unit
 ) {
+    val scale = heatScale()
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(HEAT_BG)
-            .padding(12.dp)
+            .clip(RoundedCornerShape(Radius.lg))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, Tone.hairline, RoundedCornerShape(Radius.lg))
+            .padding(Space.x3)
     ) {
-        Text(stringResource(R.string.heatmap_weeks), color = Color(0xFF9FB3AE), style = MaterialTheme.typography.labelSmall)
-        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.heatmap_weeks), color = Tone.muted, style = MaterialTheme.typography.labelSmall)
+        Spacer(Modifier.height(Space.x2))
         Column {
             for (row in 0 until 7) {
                 Row {
@@ -488,12 +508,12 @@ private fun HeatmapCard(
                         val isSelected = selectedDate == cell.date
                         Box(
                             Modifier
-                                .padding(end = 3.dp, bottom = 3.dp)
-                                .size(14.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(HEAT_COLORS[cell.level])
+                                .padding(end = 4.dp, bottom = 4.dp)
+                                .size(18.dp)
+                                .clip(RoundedCornerShape(Radius.xs))
+                                .background(scale[cell.level])
                                 .then(
-                                    if (isSelected) Modifier.border(2.dp, SELECTED_BORDER, RoundedCornerShape(3.dp))
+                                    if (isSelected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(Radius.xs))
                                     else Modifier
                                 )
                                 .clickable { onCellClick(cell) }

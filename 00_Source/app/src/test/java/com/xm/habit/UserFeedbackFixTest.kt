@@ -45,8 +45,9 @@ class UserFeedbackFixTest {
         assertTrue("颜色选中边框", editor.contains("Modifier.border(3.dp"))
         assertTrue("颜色选中勾选", editor.contains("Text(\"✓\""))
         assertTrue("图标选中边框", editor.contains("Modifier.border(2.dp"))
-        assertTrue("选中态语义标签", editor.contains("已选中颜色"))
-        assertTrue("图标选中态语义", editor.contains("已选中图标"))
+        assertTrue("选中态走 selectable 语义（读屏会念出已选中）", editor.contains("selectable(selected = selected, role = Role.RadioButton)"))
+        assertTrue("色板读屏文案走字符串资源", editor.contains("R.string.swatch_color"))
+        assertTrue("图标读屏文案走字符串资源", editor.contains("R.string.swatch_icon"))
     }
 
     // ---------- 修复3：每周累计次数 ----------
@@ -141,9 +142,11 @@ class UserFeedbackFixTest {
     }
 
     @Test
-    fun `stats screen uses dark heatmap card and is clickable`() {
+    fun `stats screen heatmap follows the active theme and is clickable`() {
         val stats = src("ui/StatsScreen.kt")
-        assertTrue("深色卡片背景", stats.contains("HEAT_BG"))
+        assertFalse("不再写死深色卡底色", stats.contains("HEAT_BG"))
+        assertFalse("不再写死绿色阶", stats.contains("HEAT_COLORS"))
+        assertTrue("色阶由主题派生", stats.contains("heatScale()"))
         assertTrue("一个月范围（5 周）", stats.contains("HEAT_WEEKS = 5"))
         assertTrue("格子可点击", stats.contains("onCellClick"))
         assertTrue("使用热力图数据", stats.contains("HeatmapData.build"))
@@ -153,10 +156,9 @@ class UserFeedbackFixTest {
     @Test
     fun `heatmap selected cell changes color`() {
         val stats = src("ui/StatsScreen.kt")
-        assertTrue("选中描边", stats.contains("SELECTED_BORDER"))
+        assertTrue("选中描边用主题主色", stats.contains("Modifier.border(2.dp, MaterialTheme.colorScheme.primary"))
         assertTrue("选中态传给热力图", stats.contains("selectedDate = selectedCell?.date"))
         assertTrue("按日期判断选中", stats.contains("selectedDate == cell.date"))
-        assertTrue("选中态加边框", stats.contains("Modifier.border(2.dp, SELECTED_BORDER"))
     }
 
     @Test

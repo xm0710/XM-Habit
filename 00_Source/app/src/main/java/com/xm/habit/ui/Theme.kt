@@ -58,11 +58,19 @@ data class Palette(
     val primary: Color,
     val background: Color,
     val surface: Color,
+    /**
+     * 卡片/浅底容器色。
+     *
+     * 之前没定义，`MaterialTheme.colorScheme.surfaceVariant` 一直取的是 Material 默认的
+     * 紫灰色 —— 暖白主题上铺一片薰衣草紫、深墨主题上铺一片灰紫，所有卡片都跟着脏。
+     */
+    val surfaceVariant: Color,
     val dark: Boolean,
     @StringRes val labelRes: Int,
     // App 正文与次要文字（每个主题单独适配，保证对比度）
     val onSurface: Color,
     val onSurfaceMuted: Color,
+    val onSurfaceFaint: Color,
     // 小组件专用（原版设计语言）
     val widgetBg: Color,          // 卡片底
     val widgetDone: Color,        // 完成格填充（主色）
@@ -79,8 +87,9 @@ val PALETTES = listOf(
     Palette(
         name = "aurora",
         primary = Color(0xFF1DC7B7), background = Color(0xFF10181D), surface = Color(0xFF1A2228),
+        surfaceVariant = Color(0xFF1F262B),
         dark = true, labelRes = R.string.theme_aurora,
-        onSurface = Color(0xFFECEFEE), onSurfaceMuted = Color(0xFF9FB0B4),
+        onSurface = Color(0xFFECEFEE), onSurfaceMuted = Color(0xFF9FB0B4), onSurfaceFaint = Color(0xFF7E8F94),
         widgetBg = Color(0xFF10181D), widgetDone = Color(0xFF2E9E5B), widgetDoneAlt = Color(0xFF3B9AE1),
         widgetCheck = Color(0xFF0F1719), widgetText = Color(0xFFECEFEE), widgetMuted = Color(0xFF6E7B80),
         widgetEmpty = Color(0xFF39454B)
@@ -89,8 +98,9 @@ val PALETTES = listOf(
     Palette(
         name = "cream",
         primary = Color(0xFFC2683C), background = Color(0xFFFBF4E6), surface = Color(0xFFFFFBF2),
+        surfaceVariant = Color(0xFFF2E8D6),
         dark = false, labelRes = R.string.theme_cream,
-        onSurface = Color(0xFF3A2A1F), onSurfaceMuted = Color(0xFF7B6553),
+        onSurface = Color(0xFF3A2A1F), onSurfaceMuted = Color(0xFF7B6553), onSurfaceFaint = Color(0xFF7E6A58),
         widgetBg = Color(0xFFFBF4E6), widgetDone = Color(0xFFC2683C), widgetDoneAlt = Color(0xFFD99A5B),
         widgetCheck = Color(0xFFFFFFFF), widgetText = Color(0xFF4A3428), widgetMuted = Color(0xFFC9B9A3),
         widgetEmpty = Color(0xFFD8C9B3)
@@ -99,8 +109,9 @@ val PALETTES = listOf(
     Palette(
         name = "moss",
         primary = Color(0xFF4E7A4E), background = Color(0xFFF3F6F0), surface = Color(0xFFFFFFFF),
+        surfaceVariant = Color(0xFFE8EEE2),
         dark = false, labelRes = R.string.theme_moss,
-        onSurface = Color(0xFF22331F), onSurfaceMuted = Color(0xFF5C6E57),
+        onSurface = Color(0xFF22331F), onSurfaceMuted = Color(0xFF5C6E57), onSurfaceFaint = Color(0xFF5F7154),
         widgetBg = Color(0xFFF3F6F0), widgetDone = Color(0xFF4E7A4E), widgetDoneAlt = Color(0xFF7FA86B),
         widgetCheck = Color(0xFFFFFFFF), widgetText = Color(0xFF263A28), widgetMuted = Color(0xFFB9C8B4),
         widgetEmpty = Color(0xFFC7D4C2)
@@ -109,8 +120,9 @@ val PALETTES = listOf(
     Palette(
         name = "pink",
         primary = Color(0xFFE86FA0), background = Color(0xFFFFF5F8), surface = Color(0xFFFFFFFF),
+        surfaceVariant = Color(0xFFFBE8EE),
         dark = false, labelRes = R.string.theme_pink,
-        onSurface = Color(0xFF472636), onSurfaceMuted = Color(0xFF8A6072),
+        onSurface = Color(0xFF472636), onSurfaceMuted = Color(0xFF8A6072), onSurfaceFaint = Color(0xFF7E5568),
         widgetBg = Color(0xFFFFF5F8), widgetDone = Color(0xFFE86FA0), widgetDoneAlt = Color(0xFFF4A6C4),
         widgetCheck = Color(0xFFFFFFFF), widgetText = Color(0xFF5A3042), widgetMuted = Color(0xFFE8CDD8),
         widgetEmpty = Color(0xFFF0D9E2)
@@ -118,6 +130,12 @@ val PALETTES = listOf(
 )
 
 fun palette(name: String): Palette = PALETTES.firstOrNull { it.name == name } ?: PALETTES.first()
+
+/**
+ * 当前主题。给需要第三档文字色（faint）的地方用——
+ * MaterialTheme 的 colorScheme 只承载两档文字色，剩下的语义色从这里取。
+ */
+val LocalPalette = androidx.compose.runtime.staticCompositionLocalOf { PALETTES.first() }
 
 /**
  * 当前主题名。
@@ -140,6 +158,7 @@ fun XMHabitTheme(repo: Repository, content: @Composable () -> Unit) {
             primary = p.primary,
             background = p.background,
             surface = p.surface,
+            surfaceVariant = p.surfaceVariant,
             onPrimary = Color.White,
             onBackground = p.onSurface,
             onSurface = p.onSurface,
@@ -151,6 +170,7 @@ fun XMHabitTheme(repo: Repository, content: @Composable () -> Unit) {
             primary = p.primary,
             background = p.background,
             surface = p.surface,
+            surfaceVariant = p.surfaceVariant,
             onPrimary = Color.White,
             onBackground = p.onSurface,
             onSurface = p.onSurface,
@@ -158,5 +178,7 @@ fun XMHabitTheme(repo: Repository, content: @Composable () -> Unit) {
             outline = p.onSurfaceMuted
         )
     }
-    MaterialTheme(colorScheme = colors, typography = AppTypography, content = content)
+    androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides p) {
+        MaterialTheme(colorScheme = colors, typography = AppTypography, content = content)
+    }
 }

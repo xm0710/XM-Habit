@@ -33,7 +33,6 @@ import java.util.UUID
 
 @Composable
 fun ReviewScreen(repo: Repository) {
-    val version by repo.version.collectAsState()
     var offset by remember { mutableStateOf(0L) }
     val start = WeekUtils.weekStart(repo.prefs.weekStart)
     val dates = WeekUtils.dates(LocalDate.now().minusWeeks(offset), start)
@@ -91,6 +90,5 @@ fun ReviewScreen(repo: Repository) {
                 TextButton(onClick = { repo.deleteReview(r.id) }) { Text(stringResource(R.string.delete)) }
             }
         }
-        Text(stringResource(R.string.version_marker, version), style = MaterialTheme.typography.labelSmall)
     }
 }
