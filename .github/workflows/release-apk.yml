@@ -19,6 +19,11 @@ jobs:
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
+        with:
+          # 需要完整历史和 tag：发布说明要拿「上一个 tag」做对比，
+          # 默认的 fetch-depth: 1 拿不到历史 tag，会退化成「无对比」。
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: 定位与 tag 匹配的 APK
         id: find
@@ -35,11 +40,56 @@ jobs:
           echo "file=$FILE" >> "$GITHUB_OUTPUT"
           echo "✅ 找到 $FILE（$(du -h "$FILE" | cut -f1)）"
 
+      - name: 生成发布说明（置顶版本对比）
+        id: notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          NOTES="/tmp/release-notes.md"
+
+          # 找上一个 tag（按版本号语义排序，beta10 排在 beta9 之后是对的）
+          PREV="$(git tag --sort=-v:refname | grep -vx "$TAG" | head -1 || true)"
+
+          {
+            # ── 第一段：与上一版相比改了什么，永远放最上面 ──
+            if [ -n "$PREV" ]; then
+              echo "## 相对 \`$PREV\` 改了什么"
+              echo
+              # 排除「补 XX 改动说明」这类纯发布维护提交，只留真正的改动
+              git log --no-merges --pretty=format:'- %s' "$PREV..$TAG" \
+                | grep -v '改动说明' || true
+              echo
+              echo
+              echo "---"
+              echo
+            else
+              echo "## 首个版本"
+              echo
+              echo "---"
+              echo
+            fi
+
+            # ── 第二段：本版完整说明，来自 02_Output/v<tag>-changes.md ──
+            CHANGES="02_Output/v${TAG}-changes.md"
+            if [ -f "$CHANGES" ]; then
+              # 去掉文件里的一级标题（Release 标题已经显示了版本号）
+              sed '1{/^# /d;}' "$CHANGES"
+            else
+              echo "_本版没有独立的改动说明文件。_"
+            fi
+          } > "$NOTES"
+
+          echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
+          echo "上一个版本：${PREV:-（无）}"
+          echo "发布说明共 $(wc -l < "$NOTES") 行"
+
       - name: 创建或更新 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
           FILE: ${{ steps.find.outputs.file }}
+          NOTES: ${{ steps.notes.outputs.notes }}
         run: |
           set -euo pipefail
           # beta 版本自动标记为预发布，正式版保持 latest
@@ -49,14 +99,24 @@ jobs:
           esac
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG 已存在，改为覆盖上传附件"
+            echo "Release $TAG 已存在，覆盖附件并刷新说明"
             gh release upload "$TAG" "$FILE" --clobber
+            if [ -f "$NOTES" ]; then
+              gh release edit "$TAG" --notes-file "$NOTES"
+            fi
           else
             # shellcheck disable=SC2086
-            gh release create "$TAG" "$FILE" \
-              --title "$TAG" \
-              --generate-notes \
-              $PRE
+            if [ -f "$NOTES" ]; then
+              gh release create "$TAG" "$FILE" \
+                --title "$TAG" \
+                --notes-file "$NOTES" \
+                $PRE
+            else
+              gh release create "$TAG" "$FILE" \
+                --title "$TAG" \
+                --generate-notes \
+                $PRE
+            fi
           fi
 
           echo "### 发布完成：$TAG" >> "$GITHUB_STEP_SUMMARY"
