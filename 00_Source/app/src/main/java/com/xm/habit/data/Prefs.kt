@@ -18,6 +18,11 @@ class Prefs(context: Context) {
         get() = sp.getString("language", "zh") ?: "zh"
         set(value) = sp.edit().putString("language", value).apply()
 
+    /** 自定义应用内显示名称（留空则用默认 app_name）。桌面图标名只能从预置别名里选。 */
+    var appDisplayName: String
+        get() = sp.getString("app_display_name", "") ?: ""
+        set(value) = sp.edit().putString("app_display_name", value.trim()).apply()
+
     /** 桌面显示名对应的别名序号（见 AppAlias.ENTRIES）。 */
     var appAlias: Int
         get() = sp.getInt("appAlias", 0)

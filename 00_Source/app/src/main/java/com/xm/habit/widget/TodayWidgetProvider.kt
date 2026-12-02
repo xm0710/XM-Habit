@@ -20,15 +20,16 @@ class TodayWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        private const val MAX_HABITS = 5
+        /** 列表可滚动，放宽到 8 行 */
+        private const val MAX_HABITS = 8
 
         fun build(context: Context, repo: Repository): RemoteViews {
             val p = WidgetStyle.currentPalette(repo)
             val rv = RemoteViews(context.packageName, R.layout.widget_today)
             rv.setInt(R.id.widget_root, "setBackgroundColor", WidgetStyle.argb(p.widgetBg))
-            rv.removeAllViews(R.id.widget_root)
 
-            val today = LocalDate.now().toString()
+            val todayDate = LocalDate.now()
+            val today = todayDate.toString()
             val checks = repo.checks().filter { it.date == today }.associateBy { it.habitId }
             val skips = repo.skips().filter { it.date == today }.map { it.habitId }.toSet()
             val habits = repo.habits(false).filter { it.id !in skips }
@@ -40,36 +41,33 @@ class TodayWidgetProvider : AppWidgetProvider() {
             val textColor = WidgetStyle.argb(p.widgetText)
             val checkColor = WidgetStyle.argb(p.widgetCheck)
 
-            // —— 顶栏：完成比例圆点 + 当日日期 ——
-            val head = RemoteViews(context.packageName, R.layout.widget_head_row)
-            head.setTextViewText(
-                R.id.dots,
-                (0 until shown.size).joinToString("") { if (it < doneCount) "●" else "○" }
+            // —— 顶栏：整条点击进入 App ——
+            rv.setTextViewText(R.id.title, context.getString(R.string.tab_today))
+            rv.setTextColor(R.id.title, textColor)
+            rv.setTextViewText(
+                R.id.range,
+                "${todayDate.monthValue}/${todayDate.dayOfMonth} · $doneCount/${shown.size}"
             )
-            head.setTextColor(R.id.dots, primary)
-            head.setTextViewTextSize(R.id.dots, TypedValue.COMPLEX_UNIT_SP, 9f)
-            head.setTextViewText(R.id.range, "$doneCount/${shown.size}")
-            head.setTextColor(R.id.range, muted)
-            head.setTextViewTextSize(R.id.range, TypedValue.COMPLEX_UNIT_SP, 10f)
-            head.setOnClickPendingIntent(R.id.head, WidgetStyle.openApp(context))
-            rv.addView(R.id.widget_root, head)
+            rv.setTextColor(R.id.range, muted)
+            rv.setOnClickPendingIntent(R.id.top_bar, WidgetStyle.openApp(context))
 
+            // —— 习惯列表（可上下滚动） ——
+            rv.removeAllViews(R.id.list_container)
             if (shown.isEmpty()) {
                 rv.addView(
-                    R.id.widget_root,
-                    WidgetStyle.text(context, context.getString(R.string.all_done_today), 11f, muted)
+                    R.id.list_container,
+                    WidgetStyle.text(context, context.getString(R.string.all_done_today), 12f, muted)
                 )
                 return rv
             }
 
-            // —— 习惯行：整行点击 = 今日打卡 ——
             shown.forEach { habit ->
                 val count = checks[habit.id]?.count ?: 0
                 val done = count > 0
                 val row = WidgetStyle.rowAnchor(
                     context,
                     (habit.icon ?: "") + habit.name,
-                    11f,
+                    12f,
                     textColor
                 )
                 row.addView(
@@ -90,7 +88,7 @@ class TodayWidgetProvider : AppWidgetProvider() {
                     R.id.row,
                     WidgetStyle.checkIn(context, habit.id, today)
                 )
-                rv.addView(R.id.widget_root, row)
+                rv.addView(R.id.list_container, row)
             }
             return rv
         }

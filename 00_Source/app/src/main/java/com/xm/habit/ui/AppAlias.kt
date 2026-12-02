@@ -21,6 +21,9 @@ object AppAlias {
         Entry(R.string.app_alias_weekly, "com.xm.habit.AliasWeekly"),
         Entry(R.string.app_alias_habit, "com.xm.habit.AliasHabit"),
         Entry(R.string.app_alias_seven, "com.xm.habit.AliasSeven"),
+        Entry(R.string.app_alias_myhabit, "com.xm.habit.AliasMyHabit"),
+        Entry(R.string.app_alias_checkin, "com.xm.habit.AliasCheckin"),
+        Entry(R.string.app_alias_xm, "com.xm.habit.AliasXm"),
         Entry(R.string.app_alias_en, "com.xm.habit.AliasHabitEn")
     )
 

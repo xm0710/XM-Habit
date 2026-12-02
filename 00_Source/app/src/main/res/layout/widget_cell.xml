@@ -3,7 +3,7 @@
     android:id="@+id/cell_root"
     android:layout_width="26dp"
     android:layout_height="26dp"
-    android:layout_marginEnd="3dp">
+    android:layout_marginEnd="4dp">
 
     <ImageView
         android:id="@+id/cell_bg"
@@ -18,5 +18,5 @@
         android:layout_height="match_parent"
         android:gravity="center"
         android:includeFontPadding="false"
-        android:textSize="13sp" />
+        android:textSize="14sp" />
 </FrameLayout>

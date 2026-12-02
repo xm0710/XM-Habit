@@ -60,6 +60,9 @@ data class Palette(
     val surface: Color,
     val dark: Boolean,
     @StringRes val labelRes: Int,
+    // App 正文与次要文字（每个主题单独适配，保证对比度）
+    val onSurface: Color,
+    val onSurfaceMuted: Color,
     // 小组件专用（原版设计语言）
     val widgetBg: Color,          // 卡片底
     val widgetDone: Color,        // 完成格填充（主色）
@@ -77,6 +80,7 @@ val PALETTES = listOf(
         name = "aurora",
         primary = Color(0xFF1DC7B7), background = Color(0xFF10181D), surface = Color(0xFF1A2228),
         dark = true, labelRes = R.string.theme_aurora,
+        onSurface = Color(0xFFECEFEE), onSurfaceMuted = Color(0xFF9FB0B4),
         widgetBg = Color(0xFF10181D), widgetDone = Color(0xFF2E9E5B), widgetDoneAlt = Color(0xFF3B9AE1),
         widgetCheck = Color(0xFF0F1719), widgetText = Color(0xFFECEFEE), widgetMuted = Color(0xFF6E7B80),
         widgetEmpty = Color(0xFF39454B)
@@ -86,6 +90,7 @@ val PALETTES = listOf(
         name = "cream",
         primary = Color(0xFFC2683C), background = Color(0xFFFBF4E6), surface = Color(0xFFFFFBF2),
         dark = false, labelRes = R.string.theme_cream,
+        onSurface = Color(0xFF3A2A1F), onSurfaceMuted = Color(0xFF7B6553),
         widgetBg = Color(0xFFFBF4E6), widgetDone = Color(0xFFC2683C), widgetDoneAlt = Color(0xFFD99A5B),
         widgetCheck = Color(0xFFFFFFFF), widgetText = Color(0xFF4A3428), widgetMuted = Color(0xFFC9B9A3),
         widgetEmpty = Color(0xFFD8C9B3)
@@ -95,6 +100,7 @@ val PALETTES = listOf(
         name = "moss",
         primary = Color(0xFF4E7A4E), background = Color(0xFFF3F6F0), surface = Color(0xFFFFFFFF),
         dark = false, labelRes = R.string.theme_moss,
+        onSurface = Color(0xFF22331F), onSurfaceMuted = Color(0xFF5C6E57),
         widgetBg = Color(0xFFF3F6F0), widgetDone = Color(0xFF4E7A4E), widgetDoneAlt = Color(0xFF7FA86B),
         widgetCheck = Color(0xFFFFFFFF), widgetText = Color(0xFF263A28), widgetMuted = Color(0xFFB9C8B4),
         widgetEmpty = Color(0xFFC7D4C2)
@@ -104,6 +110,7 @@ val PALETTES = listOf(
         name = "pink",
         primary = Color(0xFFE86FA0), background = Color(0xFFFFF5F8), surface = Color(0xFFFFFFFF),
         dark = false, labelRes = R.string.theme_pink,
+        onSurface = Color(0xFF472636), onSurfaceMuted = Color(0xFF8A6072),
         widgetBg = Color(0xFFFFF5F8), widgetDone = Color(0xFFE86FA0), widgetDoneAlt = Color(0xFFF4A6C4),
         widgetCheck = Color(0xFFFFFFFF), widgetText = Color(0xFF5A3042), widgetMuted = Color(0xFFE8CDD8),
         widgetEmpty = Color(0xFFF0D9E2)
@@ -127,15 +134,17 @@ fun currentThemeName(repo: Repository): String {
 @Composable
 fun XMHabitTheme(repo: Repository, content: @Composable () -> Unit) {
     val p = palette(currentThemeName(repo))
-    val dark = if (p.name == "system") isSystemInDarkTheme() else p.dark
-    val colors = if (dark) {
+    // 每个主题自带正文/次要文字色，避免浅色主题白字、深色主题黑字这类低对比问题
+    val colors = if (p.dark) {
         darkColorScheme(
             primary = p.primary,
             background = p.background,
             surface = p.surface,
             onPrimary = Color.White,
-            onBackground = Color(0xFFECEFEE),
-            onSurface = Color(0xFFECEFEE)
+            onBackground = p.onSurface,
+            onSurface = p.onSurface,
+            onSurfaceVariant = p.onSurfaceMuted,
+            outline = p.onSurfaceMuted
         )
     } else {
         lightColorScheme(
@@ -143,8 +152,10 @@ fun XMHabitTheme(repo: Repository, content: @Composable () -> Unit) {
             background = p.background,
             surface = p.surface,
             onPrimary = Color.White,
-            onBackground = Color(0xFF1B2226),
-            onSurface = Color(0xFF1B2226)
+            onBackground = p.onSurface,
+            onSurface = p.onSurface,
+            onSurfaceVariant = p.onSurfaceMuted,
+            outline = p.onSurfaceMuted
         )
     }
     MaterialTheme(colorScheme = colors, typography = AppTypography, content = content)

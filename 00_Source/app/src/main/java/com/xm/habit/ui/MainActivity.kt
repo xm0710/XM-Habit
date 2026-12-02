@@ -4,15 +4,34 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Today
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,9 +40,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import com.xm.habit.R
 import com.xm.habit.data.ImportExport
@@ -65,6 +90,19 @@ fun AppRoot(repo: Repository, deepLink: String?, fileUri: Uri? = null) {
     var editorOpen by remember { mutableStateOf(false) }
     var notesOpen by remember { mutableStateOf(false) }
 
+    /*
+     * 逐层返回：子页（编辑器 / 笔记 / 设置二级页 / 统计详情）先由各自页内的
+     * BackHandler 处理；这里只兜底「非本周 tab → 回到本周」，本周页再按返回才退出 App。
+     * 注意顺序：本处理器在内部页之前注册，优先级更低。
+     */
+    BackHandler(enabled = editorOpen || notesOpen || tab != "week") {
+        when {
+            editorOpen -> editorOpen = false
+            notesOpen -> notesOpen = false
+            tab != "week" -> tab = "week"
+        }
+    }
+
     LaunchedEffect(deepLink) {
         when {
             deepLink?.contains("habit/") == true -> {
@@ -97,22 +135,7 @@ fun AppRoot(repo: Repository, deepLink: String?, fileUri: Uri? = null) {
 
     Scaffold(
         bottomBar = {
-            val items = listOf(
-                "week" to ("▦" to R.string.tab_week),
-                "today" to ("☑" to R.string.tab_today),
-                "stats" to ("◔" to R.string.tab_stats),
-                "settings" to ("⚙" to R.string.tab_settings)
-            )
-            NavigationBar {
-                items.forEach { (key, label) ->
-                    NavigationBarItem(
-                        selected = tab == key,
-                        onClick = { tab = key },
-                        icon = { Text(label.first) },
-                        label = { Text(stringResource(label.second)) }
-                    )
-                }
-            }
+            XMBottomBar(current = tab, onSelect = { tab = it })
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -142,5 +165,76 @@ fun AppRoot(repo: Repository, deepLink: String?, fileUri: Uri? = null) {
     }
     if (notesOpen) {
         NotesScreen(repo, onBack = { notesOpen = false })
+    }
+}
+
+private data class NavItem(val key: String, val labelRes: Int, val icon: ImageVector)
+
+/**
+ * 底部导航：参考设计稿的浮动胶囊栏。
+ * 选中项为主色圆底 + 白色图标 + 主色文字，未选中为灰图标灰文字。
+ */
+@Composable
+private fun XMBottomBar(current: String, onSelect: (String) -> Unit) {
+    val items = listOf(
+        NavItem("week", R.string.tab_week, Icons.Filled.GridView),
+        NavItem("today", R.string.tab_today, Icons.Filled.Today),
+        NavItem("stats", R.string.tab_stats, Icons.Filled.Insights),
+        NavItem("settings", R.string.tab_settings, Icons.Filled.Settings)
+    )
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = Space.x4, vertical = Space.x2)
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(72.dp)
+                .shadow(12.dp, RoundedCornerShape(Radius.pill), clip = false)
+                .clip(RoundedCornerShape(Radius.pill))
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(horizontal = Space.x1, vertical = Space.x1),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEach { item ->
+                val selected = current == item.key
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(Radius.pill))
+                        .clickable { onSelect(item.key) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Box(
+                        Modifier
+                            .size(Size.x2 + Space.x1)
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = null,
+                            tint = if (selected) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(Size.x1)
+                        )
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        stringResource(item.labelRes),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
     }
 }

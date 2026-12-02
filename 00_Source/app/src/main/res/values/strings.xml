@@ -181,6 +181,9 @@
     <string name="app_alias_habit">习惯</string>
     <string name="app_alias_seven">七日</string>
     <string name="app_alias_en">Habit</string>
+    <string name="app_alias_xm">XM</string>
+    <string name="app_alias_checkin">打卡</string>
+    <string name="app_alias_myhabit">我的习惯</string>
     <string name="app_name_label">应用名称</string>
     <string name="app_name_hint">选择桌面图标下方显示的名称。切换时桌面图标会短暂消失再出现，属正常现象。</string>
     <string name="edit_habit_desc">编辑习惯</string>
@@ -199,6 +202,7 @@
     <string name="slide_to_checkin">滑动完成</string>
     <string name="slide_release">松手完成</string>
     <string name="slide_a11y">向右滑动以完成今日打卡</string>
+    <string name="slide_done">已完成</string>
     <string name="slide_confirm_action">确认完成打卡</string>
     <string name="today_day_strip_desc">本周日期，今天已高亮</string>
 
@@ -216,4 +220,8 @@
     <string name="stats_notes_count">笔记 %1$d 条</string>
     <string name="stats_month_met_label">近一月达标</string>
     <string name="stats_weeks_value">%1$d 周</string>
+    <string name="system_default">跟随系统</string>
+    <string name="app_display_name_label">应用内名称</string>
+    <string name="app_display_name_hint">例如：我的每日打卡</string>
+    <string name="app_launcher_note">桌面图标名受 Android 限制，只能从上方预置名称里选；这里填写的名称会用在应用内部（关于页、设置页等处），随改随生效。</string>
 </resources>

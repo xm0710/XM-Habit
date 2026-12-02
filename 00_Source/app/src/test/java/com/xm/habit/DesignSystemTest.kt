@@ -1,0 +1,159 @@
+package com.xm.habit
+
+import androidx.compose.ui.unit.dp
+import com.xm.habit.ui.concentric
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** 设计变量 + 本轮 UI 改造的回归测试。 */
+class DesignSystemTest {
+
+    private val moduleRoot: File
+        get() {
+            var dir: File = File(System.getProperty("user.dir") ?: ".")
+            for (i in 0 until 4) {
+                if (File(dir, "build.gradle.kts").exists() && File(dir, "src/main").exists()) return dir
+                dir = dir.parentFile ?: break
+            }
+            return dir
+        }
+
+    private fun src(path: String) = File(moduleRoot, "src/main/java/com/xm/habit/$path").readText()
+    private fun res(path: String) = File(moduleRoot, "src/main/res/$path").readText()
+
+    // ---------- 设计变量 ----------
+
+    @Test
+    fun `size scale only uses four steps`() {
+        val d = src("ui/Dimens.kt")
+        assertTrue("16dp 档", d.contains("val x0 = 16.dp"))
+        assertTrue("24dp 档", d.contains("val x1 = 24.dp"))
+        assertTrue("32dp 档", d.contains("val x2 = 32.dp"))
+        assertTrue("40dp 档", d.contains("val x3 = 40.dp"))
+        assertTrue("触控热区下限", d.contains("touch = 44.dp"))
+    }
+
+    @Test
+    fun `spacing is a multiple of four`() {
+        val d = src("ui/Dimens.kt")
+        val values = Regex("""val x\d+ = (\d+)\.dp""").findAll(d).map { it.groupValues[1].toInt() }.toList()
+        assertTrue("至少定义了 6 个间距档位", values.size >= 6)
+        values.forEach { assertTrue("间距 $it 不是 4 的倍数", it % 4 == 0) }
+    }
+
+    @Test
+    fun `concentric radius follows outer minus padding`() {
+        assertEquals(12.dp, concentric(16.dp, 4.dp))
+        assertEquals(8.dp, concentric(16.dp, 8.dp))
+        // 内边距大于外圆角时归零，不出现负半径
+        assertEquals(0.dp, concentric(12.dp, 20.dp))
+    }
+
+    // ---------- 全局主题文字色 ----------
+
+    @Test
+    fun `every palette defines its own text colors`() {
+        val theme = src("ui/Theme.kt")
+        val palettes = theme.substringAfter("val PALETTES = listOf(").substringBefore("\nfun palette")
+        assertEquals("4 套主题各自定义 onSurface", 4, Regex("onSurface = Color\\(").findAll(palettes).count())
+        assertEquals("4 套主题各自定义次要文字色", 4, Regex("onSurfaceMuted = Color\\(").findAll(palettes).count())
+        assertTrue("应用主题使用主题文字色", theme.contains("onSurface = p.onSurface"))
+        assertTrue("次要文字走 onSurfaceVariant", theme.contains("onSurfaceVariant = p.onSurfaceMuted"))
+        assertFalse("不再硬编码浅色主题文字", theme.contains("onSurface = Color(0xFF1B2226)"))
+    }
+
+    // ---------- 小组件 ----------
+
+    @Test
+    fun `widget top bar opens app and list scrolls`() {
+        val weekLayout = res("layout/widget_week.xml")
+        val todayLayout = res("layout/widget_today.xml")
+        assertTrue("顶栏存在", weekLayout.contains("android:id=\"@+id/top_bar\""))
+        assertTrue("列表容器存在", weekLayout.contains("android:id=\"@+id/list_container\""))
+        assertTrue("周组件列表可滚动", weekLayout.contains("<ScrollView"))
+        assertTrue("今日组件列表可滚动", todayLayout.contains("<ScrollView"))
+
+        val week = src("widget/WeekWidgetProvider.kt")
+        val today = src("widget/TodayWidgetProvider.kt")
+        assertTrue("周组件顶栏进入 App", week.contains("setOnClickPendingIntent(R.id.top_bar, WidgetStyle.openApp(context))"))
+        assertTrue("今日组件顶栏进入 App", today.contains("setOnClickPendingIntent(R.id.top_bar, WidgetStyle.openApp(context))"))
+        assertTrue("周组件往滚动容器里加行", week.contains("rv.addView(R.id.list_container, row)"))
+        assertTrue("今日组件往滚动容器里加行", today.contains("rv.addView(R.id.list_container, row)"))
+    }
+
+    @Test
+    fun `widget fonts are larger than before`() {
+        assertTrue("格内标记 14sp", res("layout/widget_cell.xml").contains("android:textSize=\"14sp\""))
+        assertTrue("习惯名 12sp", res("layout/widget_row_anchor.xml").contains("android:textSize=\"12sp\""))
+        assertTrue("星期标签 10sp", res("layout/widget_day_label.xml").contains("android:textSize=\"10sp\""))
+        val week = src("widget/WeekWidgetProvider.kt")
+        assertTrue("习惯名按 12sp 渲染", week.contains("12f"))
+        val style = src("widget/WidgetStyle.kt")
+        assertTrue("格子字号 14sp", style.contains("COMPLEX_UNIT_SP, 14f"))
+    }
+
+    // ---------- 今日页滑块 ----------
+
+    @Test
+    fun `slider is always visible without expanding`() {
+        val today = src("ui/TodayScreen.kt")
+        assertTrue("每行直接渲染滑块", today.contains("SlideToConfirm("))
+        assertFalse("不再需要点击展开", today.contains("expandedId"))
+        assertTrue("滑块有完成反馈状态", today.contains("confirming"))
+        assertTrue("完成后有触感反馈", today.contains("HapticFeedbackType"))
+        assertTrue("完成后展示已完成文案", today.contains("R.string.slide_done"))
+        assertTrue("到底部才确认", today.contains("maxOffset * 0.9f"))
+    }
+
+    // ---------- 统计页箭头位置 ----------
+
+    @Test
+    fun `stats arrow sits on the right side of card`() {
+        val stats = src("ui/StatsScreen.kt")
+        val contentIdx = stats.indexOf(".weight(1f)")
+        val arrowIdx = stats.indexOf("contentDescription = arrowDesc")
+        assertTrue("内容区在左", contentIdx > 0)
+        assertTrue("箭头在内容区之后（即右侧）", arrowIdx > contentIdx)
+        assertTrue("箭头仍是独立热区", stats.contains(".clickable(onClick = onOpen)"))
+    }
+
+    // ---------- 设置页 ----------
+
+    @Test
+    fun `settings rows use design tokens and vector icons`() {
+        val s = src("ui/SettingsScreen.kt")
+        assertTrue("统一图标容器尺寸", s.contains(".size(Size.x2)"))
+        assertTrue("同心圆角", s.contains("concentric(Radius.lg, Space.x1)"))
+        assertTrue("使用矢量图标", s.contains("Icons.Filled.Palette") && s.contains("Icons.Filled.ChevronRight"))
+        assertTrue("分隔线与文字左对齐", s.contains("Space.x1 + Space.x3 + Size.x2 + Space.x3"))
+    }
+
+    // ---------- 习惯图标与应用名 ----------
+
+    @Test
+    fun `habit editor offers many icons`() {
+        val editor = src("ui/HabitEditorScreen.kt")
+        val block = editor.substringAfter("private val ICONS = listOf(").substringBefore(")\n")
+        val count = Regex("\"[^\"]*\"").findAll(block).count()
+        assertTrue("图标数量应不少于 40（实际 $count）", count >= 40)
+        listOf("🚴", "💊", "📵", "🧩").forEach {
+            assertTrue("缺少新增图标 $it", block.contains(it))
+        }
+        assertTrue("图标用自动换行网格", editor.contains("FlowRow("))
+    }
+
+    @Test
+    fun `app name supports presets and custom in app label`() {
+        val m = File(moduleRoot, "src/main/AndroidManifest.xml").readText()
+        assertEquals("8 个桌面名称别名", 8, Regex("<activity-alias").findAll(m).count())
+        listOf("AliasXm", "AliasCheckin", "AliasMyHabit").forEach {
+            assertTrue("缺少别名 $it", m.contains("com.xm.habit.$it"))
+        }
+        assertTrue("别名表与清单一致", src("ui/AppAlias.kt").contains("AliasMyHabit"))
+        assertTrue("应用内可自定义名称", src("data/Prefs.kt").contains("appDisplayName"))
+        assertTrue("设置页可编辑自定义名称", src("ui/SettingsScreen.kt").contains("appDisplayName"))
+    }
+}

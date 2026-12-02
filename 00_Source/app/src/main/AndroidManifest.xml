@@ -185,5 +185,41 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <activity-alias
+            android:name="com.xm.habit.AliasXm"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_alias_xm"
+            android:targetActivity=".ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name="com.xm.habit.AliasCheckin"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_alias_checkin"
+            android:targetActivity=".ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name="com.xm.habit.AliasMyHabit"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/app_alias_myhabit"
+            android:targetActivity=".ui.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
     </application>
 </manifest>

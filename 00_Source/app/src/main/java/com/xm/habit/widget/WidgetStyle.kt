@@ -92,7 +92,7 @@ object WidgetStyle {
         setImageViewBitmap(R.id.cell_bg, cellBitmap(ctx, fill, stroke))
         setTextViewText(R.id.cell_mark, mark)
         setTextColor(R.id.cell_mark, markColor)
-        setTextViewTextSize(R.id.cell_mark, TypedValue.COMPLEX_UNIT_SP, 13f)
+        setTextViewTextSize(R.id.cell_mark, TypedValue.COMPLEX_UNIT_SP, 14f)
         if (click != null) setOnClickPendingIntent(R.id.cell_root, click)
     }
 

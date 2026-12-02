@@ -42,10 +42,10 @@ class HabitWidgetProvider : AppWidgetProvider() {
             val habit = habits.firstOrNull { it.id == habitId } ?: habits.firstOrNull()
 
             if (habit == null) {
-                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, context.getString(R.string.widget_add_habit_hint), 11f, WidgetStyle.argb(p.widgetMuted)))
+                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, context.getString(R.string.widget_add_habit_hint), 12f, WidgetStyle.argb(p.widgetMuted)))
             } else {
                 // 顶部：习惯名 + 7 点进度
-                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, (habit.icon ?: "") + habit.name, 12f, WidgetStyle.argb(p.widgetText)))
+                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, (habit.icon ?: "") + habit.name, 13f, WidgetStyle.argb(p.widgetText)))
                 val dates = WeekUtils.dates(LocalDate.now(), WeekUtils.WEEK_START)
                 val checks = repo.checks(from = dates.first().toString(), to = dates.last().toString())
                     .associateBy { it.habitId to it.date }

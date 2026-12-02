@@ -3,6 +3,9 @@ package com.xm.habit.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,9 +48,26 @@ import com.xm.habit.data.Repository
 import java.util.UUID
 
 private val COLORS = listOf("#1DC7B7", "#E07A5F", "#3D81F6", "#7C5CFC", "#4E7A4E", "#D4A373", "#E45C8E", "#607D8B")
-private val ICONS = listOf("", "💧", "🏃", "📖", "🧘", "🥗", "💪", "🎧", "✍️", "🌱", "☀️", "🌙")
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** 图标库：分组覆盖常见习惯场景，第一项为「不选」。 */
+private val ICONS = listOf(
+    // 无
+    "",
+    // 健康作息
+    "💧", "🥗", "🍎", "😴", "🦷", "🧴", "🛁",
+    // 运动
+    "🏃", "💪", "🚴", "🏊", "🧗", "🤸", "⚽", "🏸",
+    // 心智
+    "📖", "✍️", "🧘", "🎧", "🧠", "🎯", "🗒️", "🧩",
+    // 生活
+    "🌱", "🪴", "🧹", "🍳", "💊", "⏰", "☀️", "🌙",
+    // 学习与工作
+    "💻", "📚", "🎨", "🎹", "🗣️", "💡", "📝", "🔬",
+    // 情绪与关系
+    "❤️", "🙏", "😊", "👨‍👩‍👧", "🐾", "💰", "🚭", "📵"
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HabitEditorScreen(repo: Repository, habitId: String?, onDone: () -> Unit) {
     val existing = if (habitId == null) null else repo.habit(habitId)
@@ -109,27 +129,37 @@ fun HabitEditorScreen(repo: Repository, habitId: String?, onDone: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             Text(stringResource(R.string.icon), style = MaterialTheme.typography.labelLarge)
             HelpTip(stringResource(R.string.help_icon))
-            Row {
+            // 图标网格：8 列自动换行，超出可继续下滑
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                maxItemsInEachRow = 8,
+                horizontalArrangement = Arrangement.spacedBy(Space.x1),
+                verticalArrangement = Arrangement.spacedBy(Space.x1)
+            ) {
                 ICONS.forEach { i ->
                     val selected = i == icon
-                    Text(
-                        i.ifEmpty { "—" },
-                        modifier = Modifier
-                            .padding(end = 4.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { icon = i }
+                    Box(
+                        Modifier
+                            .size(Size.x3)
+                            .clip(RoundedCornerShape(Radius.md))
                             .background(
-                                if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                                RoundedCornerShape(8.dp)
+                                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                                else Color.Transparent
                             )
                             .then(
-                                if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+                                if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(Radius.md))
                                 else Modifier
                             )
-                            .padding(8.dp)
+                            .clickable { icon = i }
                             .semantics { contentDescription = if (selected) "已选中图标" else "图标 ${i.ifEmpty { "无" }}" },
-                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                    )
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            i.ifEmpty { "—" },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))

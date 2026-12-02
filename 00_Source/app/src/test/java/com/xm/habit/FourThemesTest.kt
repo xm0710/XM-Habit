@@ -82,10 +82,11 @@ class FourThemesTest {
     }
 
     @Test
-    fun `week widget has progress dots like original`() {
+    fun `week widget has top bar and scrollable list`() {
         val week = src("widget/WeekWidgetProvider.kt")
-        assertTrue("本周活跃日统计", week.contains("activeDays"))
-        assertTrue("实心/空心圆点字符", week.contains("\"●\"") && week.contains("\"○\""))
+        assertTrue("顶栏绑定打开 App", week.contains("R.id.top_bar"))
+        assertTrue("习惯列表可滚动容器", week.contains("R.id.list_container"))
+        assertTrue("表头与列表分离", week.contains("R.id.head_row"))
     }
 
     @Test
@@ -98,7 +99,7 @@ class FourThemesTest {
     @Test
     fun `version is v1_14_0`() {
         val gradle = File(moduleRoot, "build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 11"))
-        assertTrue(gradle.contains("versionName = \"1.16.0 beta 2\""))
+        assertTrue(gradle.contains("versionCode = 12"))
+        assertTrue(gradle.contains("versionName = \"1.16.0 beta 3\""))
     }
 }

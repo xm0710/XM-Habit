@@ -41,7 +41,7 @@ class StyleAndUpdateUiTest {
         assertTrue("日期条组件", today.contains("WeekDayStrip("))
         assertTrue("滑动验证式打卡", today.contains("SlideToConfirm("))
         assertTrue("横向拖动手势", today.contains("detectHorizontalDragGestures"))
-        assertTrue("卡片包裹", today.contains("RoundedCornerShape(16.dp)"))
+        assertTrue("卡片包裹", today.contains("RoundedCornerShape(Radius.lg)"))
         assertFalse("不再写死第 7 个点为今天", today.contains("if (i == 6)"))
     }
 
@@ -51,7 +51,7 @@ class StyleAndUpdateUiTest {
         assertTrue("分组卡片", settings.contains("val groups = listOf("))
         assertTrue("行分隔线", settings.contains("height(1.dp)"))
         assertTrue("左侧图标", settings.contains("val icons = mapOf("))
-        assertTrue("右侧箭头", settings.contains("Text(\"›\""))
+        assertTrue("右侧箭头", settings.contains("Icons.Filled.ChevronRight"))
     }
 
     @Test

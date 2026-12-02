@@ -81,7 +81,7 @@ class OriginalUiTest {
     @Test
     fun `version bumped to v1_14_0`() {
         val gradle = File(moduleRoot, "build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 11"))
-        assertTrue(gradle.contains("versionName = \"1.16.0 beta 2\""))
+        assertTrue(gradle.contains("versionCode = 12"))
+        assertTrue(gradle.contains("versionName = \"1.16.0 beta 3\""))
     }
 }

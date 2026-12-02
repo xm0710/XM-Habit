@@ -6,4 +6,4 @@
     android:gravity="end|center_vertical"
     android:includeFontPadding="false"
     android:maxLines="1"
-    android:textSize="11sp" />
+    android:textSize="12sp" />

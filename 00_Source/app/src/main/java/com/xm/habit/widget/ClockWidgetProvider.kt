@@ -56,7 +56,7 @@ class ClockWidgetProvider : AppWidgetProvider() {
                 .filter { (checks[it.id]?.count ?: 0) == 0 }.take(3)
 
             if (habits.isEmpty()) {
-                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, context.getString(R.string.all_done_today), 11f, WidgetStyle.argb(p.widgetMuted)))
+                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, context.getString(R.string.all_done_today), 12f, WidgetStyle.argb(p.widgetMuted)))
             }
             habits.forEach { h ->
                 val row = RemoteViews(pkg, R.layout.widget_row)

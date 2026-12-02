@@ -32,7 +32,7 @@ class WidgetRedesignTest {
         assertTrue("每个格子绑定自己的习惯+日期", week.contains("WidgetStyle.checkIn(context, habit.id, date.toString())"))
         assertTrue("格子用统一的 cell 构造", week.contains("WidgetStyle.cell("))
         assertFalse("根布局不再整块绑打开 App", week.contains("setOnClickPendingIntent(R.id.widget_root"))
-        assertTrue("仅顶栏绑打开 App", week.contains("head.setOnClickPendingIntent(R.id.head, WidgetStyle.openApp(context))"))
+        assertTrue("仅顶栏绑打开 App", week.contains("setOnClickPendingIntent(R.id.top_bar, WidgetStyle.openApp(context))"))
     }
 
     @Test

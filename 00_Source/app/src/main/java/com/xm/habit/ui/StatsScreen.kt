@@ -1,6 +1,7 @@
 package com.xm.habit.ui
 
 import android.graphics.Color.parseColor
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -96,6 +97,9 @@ fun StatsScreen(repo: Repository) {
     val habits = remember(version) { repo.habits(false) }
     var openedId by remember { mutableStateOf<String?>(null) }
     val opened = habits.firstOrNull { it.id == openedId }
+
+    // 详情页先返回列表（逐层返回）
+    BackHandler(enabled = opened != null) { openedId = null }
 
     val today = LocalDate.now()
     val monday = WeekUtils.dates(today, WeekUtils.WEEK_START).first()
@@ -212,31 +216,18 @@ private fun HabitBankCard(habit: Habit, facts: HabitFacts, onOpen: () -> Unit) {
             .background(Brush.linearGradient(listOf(base, deep)))
     ) {
         Row(Modifier.fillMaxWidth().fillMaxHeight()) {
-            // 左侧：进入详情的箭头按钮
-            Box(
-                Modifier
-                    .width(44.dp)
-                    .fillMaxHeight()
-                    .background(Color.White.copy(alpha = 0.10f))
-                    .clickable(onClick = onOpen)
-                    .semantics { contentDescription = arrowDesc },
-                contentAlignment = Alignment.Center
-            ) {
-                Text("›", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-            }
-
             Column(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp)
+                    .padding(start = Space.x4, end = Space.x2, top = Space.x3, bottom = Space.x3)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("XM · HABIT", color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.labelSmall)
                     Spacer(Modifier.weight(1f))
                     Text(habit.icon ?: "•", color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.titleMedium)
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(Space.x1))
                 Text(
                     habit.name,
                     color = Color.White,
@@ -244,19 +235,19 @@ private fun HabitBankCard(habit: Habit, facts: HabitFacts, onOpen: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Space.x2))
 
                 // 中部：两个大数字（等宽字体，银行卡卡号观感）
                 Row(verticalAlignment = Alignment.Bottom) {
                     BigNumber(facts.totalChecks.toString(), stringResource(R.string.stats_total_checks))
-                    Spacer(Modifier.width(24.dp))
+                    Spacer(Modifier.width(Space.x6))
                     BigNumber(facts.streak.current.toString(), stringResource(R.string.stats_current_streak))
                     Spacer(Modifier.weight(1f))
                     // 银行卡芯片的视觉暗示
                     Box(
                         Modifier
-                            .size(width = 30.dp, height = 22.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .size(width = Size.x2, height = Size.x1)
+                            .clip(RoundedCornerShape(Radius.xs))
                             .background(Color.White.copy(alpha = 0.22f))
                     )
                 }
@@ -275,6 +266,19 @@ private fun HabitBankCard(habit: Habit, facts: HabitFacts, onOpen: () -> Unit) {
                         style = MaterialTheme.typography.labelSmall
                     )
                 }
+            }
+
+            // 右侧：进入详情的箭头按钮（热区取满卡片高度）
+            Box(
+                Modifier
+                    .width(Size.x3)
+                    .fillMaxHeight()
+                    .background(Color.White.copy(alpha = 0.10f))
+                    .clickable(onClick = onOpen)
+                    .semantics { contentDescription = arrowDesc },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("›", color = Color.White, style = MaterialTheme.typography.headlineSmall)
             }
         }
     }

@@ -38,9 +38,9 @@ class HeatmapWidgetProvider : AppWidgetProvider() {
             val habits = repo.habits(false)
             val habit = habits.firstOrNull { it.id == WidgetConfig.getHabitId(context, widgetId) } ?: habits.firstOrNull()
             if (habit == null) {
-                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, context.getString(R.string.widget_add_habit_hint), 11f, WidgetStyle.argb(p.widgetMuted)))
+                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, context.getString(R.string.widget_add_habit_hint), 12f, WidgetStyle.argb(p.widgetMuted)))
             } else {
-                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, (habit.icon ?: "") + habit.name + " · 近一个月", 12f, WidgetStyle.argb(p.widgetText)))
+                rv.addView(R.id.widget_root, WeekWidgetProvider.textRv(pkg, (habit.icon ?: "") + habit.name + " · 近一个月", 13f, WidgetStyle.argb(p.widgetText)))
                 val todayStart = WeekUtils.dates(LocalDate.now(), WeekUtils.WEEK_START).first()
                 val checks = repo.checks(habit.id).associateBy { it.date }
                 val weeks = (4 downTo 0) // 4 周前 → 本周

@@ -1,6 +1,7 @@
 package com.xm.habit.ui
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
@@ -19,12 +20,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SyncAlt
+import androidx.compose.material.icons.filled.SystemUpdateAlt
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -65,7 +81,11 @@ private const val SUB_APPNAME = "appname"
 @Composable
 fun SettingsScreen(repo: Repository, onEditHabit: (String?) -> Unit, onOpenNotes: () -> Unit) {
     val version by repo.version.collectAsState()
+    val context = LocalContext.current
     var sub by remember { mutableStateOf<String?>(null) }
+
+    // 二级页先返回上一级（逐层返回）
+    BackHandler(enabled = sub != null) { sub = null }
 
     val entries = listOf(
         SUB_HABITS to R.string.manage_habits,
@@ -107,60 +127,150 @@ fun SettingsScreen(repo: Repository, onEditHabit: (String?) -> Unit, onOpenNotes
                     SUB_WIDGETS -> Widgets(repo)
                     SUB_UPDATE -> UpdatePanel(repo)
                     SUB_APPNAME -> AppNamePanel(repo)
-                    SUB_ABOUT -> About()
+                    SUB_ABOUT -> About(repo)
                 }
             }
         }
         return
     }
 
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
-        // 返回箭头 + 标题（参考图风格）
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Space.screenH, vertical = Space.x3)
+    ) {
         Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(Space.x4))
 
-        // 分组卡片：每项左图标 + 标题，右值 + 箭头
         val groups = listOf(
             listOf(SUB_THEMES, SUB_APPNAME, SUB_LANGUAGE, SUB_WEEKSTART, SUB_REMINDERS, SUB_WIDGETS, SUB_NOTES),
             listOf(SUB_HABITS, SUB_DATA, SUB_UPDATE),
             listOf(SUB_ABOUT)
         )
         val icons = mapOf(
-            SUB_THEMES to "◐", SUB_LANGUAGE to "文", SUB_WEEKSTART to "▦", SUB_REMINDERS to "♧",
-            SUB_WIDGETS to "▥", SUB_NOTES to "✎", SUB_HABITS to "☑", SUB_DATA to "⇅",
-            SUB_UPDATE to "↻", SUB_APPNAME to "◈", SUB_ABOUT to "♡"
+            SUB_THEMES to Icons.Filled.Palette,
+            SUB_APPNAME to Icons.Filled.Badge,
+            SUB_LANGUAGE to Icons.Filled.Translate,
+            SUB_WEEKSTART to Icons.Filled.CalendarMonth,
+            SUB_REMINDERS to Icons.Filled.Notifications,
+            SUB_WIDGETS to Icons.Filled.Widgets,
+            SUB_NOTES to Icons.Filled.EditNote,
+            SUB_HABITS to Icons.Filled.Checklist,
+            SUB_DATA to Icons.Filled.SyncAlt,
+            SUB_UPDATE to Icons.Filled.SystemUpdateAlt,
+            SUB_ABOUT to Icons.Filled.Favorite
         )
+        // 右侧值预览：让每行都有信息量，而不是空着一条箭头
+        val values = mapOf(
+            SUB_THEMES to stringResource(palette(currentThemeName(repo)).labelRes),
+            SUB_APPNAME to AppAlias.label(context, repo.prefs.appAlias),
+            SUB_LANGUAGE to languageLabel(repo.prefs.language),
+            SUB_WEEKSTART to stringResource(R.string.monday),
+            SUB_WIDGETS to "5 种",
+            SUB_HABITS to "${repo.habits(true).size} 个"
+        )
+
         groups.forEach { group ->
             Card(
-                Modifier.fillMaxWidth().padding(vertical = 5.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(Radius.lg),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                )
             ) {
-                group.forEachIndexed { idx, key ->
-                    val (_, labelRes) = entries.first { it.first == key }
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { sub = key }
-                            .padding(horizontal = 14.dp, vertical = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(icons[key] ?: "·", modifier = Modifier.width(26.dp),
-                            color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(labelRes), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        Text("›", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f))
-                    }
-                    if (idx < group.lastIndex) {
-                        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp)
-                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)))
+                Column(Modifier.padding(Space.x1)) {
+                    group.forEachIndexed { idx, key ->
+                        val labelRes = entries.first { it.first == key }.second
+                        SettingsRow(
+                            icon = icons[key] ?: Icons.Filled.Settings,
+                            label = stringResource(labelRes),
+                            value = values[key],
+                            onClick = { sub = key }
+                        )
+                        if (idx < group.lastIndex) {
+                            // 分隔线与文字左边缘对齐：4(卡片内边距) + 12(行内边距) + 32(图标) + 12(间距)
+                            Box(
+                                Modifier
+                                    .padding(start = Space.x1 + Space.x3 + Size.x2 + Space.x3)
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                            )
+                        }
                     }
                 }
             }
+            Spacer(Modifier.height(Space.x2))
         }
-        Spacer(Modifier.height(8.dp))
-        Text(stringResource(R.string.version_marker, version), style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+
+        Spacer(Modifier.height(Space.x2))
+        Text(
+            stringResource(R.string.version_marker, version),
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
+}
+
+/** 设置行：32dp 图标容器（同心圆角）+ 标题 + 右侧值 + 箭头。 */
+@Composable
+private fun SettingsRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String?,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(concentric(Radius.lg, Space.x1)))
+            .clickable(onClick = onClick)
+            .padding(horizontal = Space.x3, vertical = Space.x2 + Space.x1),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .size(Size.x2)
+                .clip(RoundedCornerShape(concentric(Radius.lg, Space.x1)))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(Size.x0)
+            )
+        }
+        Spacer(Modifier.width(Space.x3))
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        if (!value.isNullOrBlank()) {
+            Text(
+                value,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+            Spacer(Modifier.width(Space.x1))
+        }
+        Icon(
+            imageVector = Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            modifier = Modifier.size(Size.x1)
+        )
+    }
+}
+
+@Composable
+private fun languageLabel(code: String): String = when (code) {
+    "en" -> "English"
+    "de" -> "Deutsch"
+    "system" -> stringResource(R.string.system_default)
+    else -> "简体中文"
 }
 
 @Composable
@@ -432,12 +542,36 @@ private fun UpdatePanel(repo: Repository) {
 @Composable
 private fun AppNamePanel(repo: Repository) {
     val context = LocalContext.current
-    Text(
-        stringResource(R.string.app_name_hint),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+
+    // —— 应用内自定义名称：随改随生效，升级版本也保留 ——
+    var custom by remember { mutableStateOf(repo.prefs.appDisplayName) }
+    Text(stringResource(R.string.app_display_name_label), style = MaterialTheme.typography.labelLarge)
+    Spacer(Modifier.height(Space.x2))
+    OutlinedTextField(
+        value = custom,
+        onValueChange = { custom = it },
+        placeholder = { Text(stringResource(R.string.app_display_name_hint)) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
     )
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(Space.x2))
+    Button(
+        onClick = { repo.prefs.appDisplayName = custom; repo.changed() },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text(stringResource(R.string.save)) }
+
+    Spacer(Modifier.height(Space.x2))
+    Text(
+        stringResource(R.string.app_launcher_note),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+
+    Spacer(Modifier.height(Space.x4))
+    Text(stringResource(R.string.app_name_hint), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Spacer(Modifier.height(Space.x2))
+
     var current by remember { mutableStateOf(repo.prefs.appAlias) }
     AppAlias.ENTRIES.forEachIndexed { index, entry ->
         Row(
@@ -449,7 +583,7 @@ private fun AppNamePanel(repo: Repository) {
                     current = index
                     repo.changed()
                 }
-                .padding(vertical = 14.dp),
+                .padding(vertical = Space.x3),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -467,8 +601,15 @@ private fun AppNamePanel(repo: Repository) {
 }
 
 @Composable
-private fun About() {
+private fun About(repo: Repository) {
+    val custom = repo.prefs.appDisplayName
+    Text(
+        custom.ifBlank { stringResource(R.string.app_name) },
+        style = MaterialTheme.typography.headlineSmall
+    )
+    Spacer(Modifier.height(Space.x2))
     Text(stringResource(R.string.about_desc), style = MaterialTheme.typography.bodyLarge)
-    Spacer(Modifier.height(8.dp))
-    Text(stringResource(R.string.about_local))
+    Spacer(Modifier.height(Space.x2))
+    Text(stringResource(R.string.about_local), style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

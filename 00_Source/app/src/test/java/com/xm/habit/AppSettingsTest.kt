@@ -52,12 +52,12 @@ class AppSettingsTest {
     @Test
     fun `desktop name switches through prebuilt aliases`() {
         val m = manifest()
-        assertEquals("应有 5 个桌面别名", 5, Regex("<activity-alias").findAll(m).count())
-        listOf("AliasDefault", "AliasWeekly", "AliasHabit", "AliasSeven", "AliasHabitEn").forEach {
+        assertEquals("应有 8 个桌面别名", 8, Regex("<activity-alias").findAll(m).count())
+        listOf("AliasDefault", "AliasWeekly", "AliasHabit", "AliasSeven", "AliasMyHabit", "AliasCheckin", "AliasXm", "AliasHabitEn").forEach {
             assertTrue("缺少别名 $it", m.contains("com.xm.habit.$it"))
         }
         assertTrue("默认别名启用", m.contains("android:enabled=\"true\""))
-        assertTrue("其余别名默认关闭", Regex("android:enabled=\"false\"").findAll(m).count() >= 4)
+        assertTrue("其余别名默认关闭", Regex("android:enabled=\"false\"").findAll(m).count() >= 7)
 
         val alias = src("ui/AppAlias.kt")
         assertTrue("切换时启用目标", alias.contains("COMPONENT_ENABLED_STATE_ENABLED"))
@@ -70,7 +70,7 @@ class AppSettingsTest {
     @Test
     fun `unreleased builds use beta naming`() {
         val g = gradle()
-        assertTrue("当前为 beta 版本", g.contains("versionName = \"1.16.0 beta 2\""))
+        assertTrue("当前为 beta 版本", g.contains("versionName = \"1.16.0 beta 3\""))
         // 正式版必须排在同版本 beta 之后
         assertEquals(1150001, com.xm.habit.domain.UpdateChecker.parseVersionCode("v1.15.0-beta1"))
         assertEquals(1150099, com.xm.habit.domain.UpdateChecker.parseVersionCode("v1.15.0"))

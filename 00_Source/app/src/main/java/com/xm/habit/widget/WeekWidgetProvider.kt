@@ -22,13 +22,13 @@ class WeekWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        private const val MAX_HABITS = 4
+        /** 习惯数量上限：列表可滚动，放宽到 8 行 */
+        private const val MAX_HABITS = 8
 
         fun build(context: Context, repo: Repository): RemoteViews {
             val p = WidgetStyle.currentPalette(repo)
             val rv = RemoteViews(context.packageName, R.layout.widget_week)
             rv.setInt(R.id.widget_root, "setBackgroundColor", WidgetStyle.argb(p.widgetBg))
-            rv.removeAllViews(R.id.widget_root)
 
             val start = WeekUtils.weekStart(repo.prefs.weekStart)
             val dates = WeekUtils.dates(LocalDate.now(), start)
@@ -43,47 +43,45 @@ class WeekWidgetProvider : AppWidgetProvider() {
             val muted = WidgetStyle.argb(p.widgetMuted)
             val textColor = WidgetStyle.argb(p.widgetText)
 
-            // —— 顶栏：本周活跃日圆点 + 日期范围 ——
-            val activeDays = dates.count { d ->
-                habits.any { h -> (checks[h.id to d.toString()]?.count ?: 0) > 0 }
-            }
-            val dots = (0 until 7).joinToString("") { if (it < activeDays) "●" else "○" }
-            val head = RemoteViews(context.packageName, R.layout.widget_head_row)
-            head.setTextViewText(R.id.dots, dots)
-            head.setTextColor(R.id.dots, primary)
-            head.setTextViewTextSize(R.id.dots, TypedValue.COMPLEX_UNIT_SP, 9f)
-            head.setTextViewText(R.id.range, rangeText(dates.first(), dates.last()))
-            head.setTextColor(R.id.range, muted)
-            head.setTextViewTextSize(R.id.range, TypedValue.COMPLEX_UNIT_SP, 10f)
-            head.setOnClickPendingIntent(R.id.head, WidgetStyle.openApp(context))
-            rv.addView(R.id.widget_root, head)
+            // —— 顶栏：整条点击进入 App（打卡仍由下方格子各自负责） ——
+            rv.setTextViewText(R.id.title, context.getString(R.string.tab_week))
+            rv.setTextColor(R.id.title, textColor)
+            rv.setTextViewText(R.id.range, rangeText(dates.first(), dates.last()))
+            rv.setTextColor(R.id.range, muted)
+            rv.setOnClickPendingIntent(R.id.top_bar, WidgetStyle.openApp(context))
 
-            // —— 表头：与格子同宽的星期标签 ——
-            val header = WidgetStyle.rowAnchor(context, "", 9f, muted)
+            // —— 固定表头：与格子同宽的星期标签 ——
+            rv.removeAllViews(R.id.head_row)
+            val header = WidgetStyle.rowAnchor(context, "", 10f, muted)
             dates.forEachIndexed { i, d ->
                 val isToday = d.toString() == today
-                header.addView(R.id.row, WidgetStyle.dayLabel(
-                    context,
-                    labels.getOrElse(i) { "" }.take(2),
-                    if (isToday) primary else muted
-                ))
+                header.addView(
+                    R.id.row,
+                    WidgetStyle.dayLabel(
+                        context,
+                        labels.getOrElse(i) { "" }.take(2),
+                        if (isToday) primary else muted
+                    )
+                )
             }
             header.addView(R.id.row, WidgetStyle.spacer(context))
-            rv.addView(R.id.widget_root, header)
+            rv.addView(R.id.head_row, header)
 
+            // —— 习惯列表（可上下滚动） ——
+            rv.removeAllViews(R.id.list_container)
             if (habits.isEmpty()) {
-                rv.addView(R.id.widget_root, WidgetStyle.text(
-                    context, context.getString(R.string.widget_add_habit_hint), 11f, muted
-                ))
+                rv.addView(
+                    R.id.list_container,
+                    WidgetStyle.text(context, context.getString(R.string.widget_add_habit_hint), 12f, muted)
+                )
                 return rv
             }
 
-            // —— 习惯行 ——
             habits.forEach { habit ->
                 val row = WidgetStyle.rowAnchor(
                     context,
                     (habit.icon ?: "") + habit.name,
-                    11f,
+                    12f,
                     textColor
                 )
                 val doneDays = dates.count { d ->
@@ -126,7 +124,7 @@ class WeekWidgetProvider : AppWidgetProvider() {
                     )
                 }
                 row.addView(R.id.row, WidgetStyle.count(context, "$doneDays/${habit.weeklyGoal}", muted))
-                rv.addView(R.id.widget_root, row)
+                rv.addView(R.id.list_container, row)
             }
             return rv
         }
