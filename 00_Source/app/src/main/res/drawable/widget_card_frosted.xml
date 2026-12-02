@@ -1,17 +1,79 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  组件背景 · 磨砂玻璃（参考澎湃 OS4 的半透明卡片）。
+  组件背景 · 磨砂玻璃（毛玻璃，Frosted Glass）。
 
-  alpha 必须写在 drawable 上而不是染色色值里：
-  setColorFilter 的 SRC_IN 会把「色值 alpha × drawable alpha」相乘，
-  实心白 shape 染任何色都得到不透明卡底。
+  用户定义的完整配方：高斯模糊 + 半透底色（白蒙版）+ 细微噪点颗粒 + 高光描边，
+  重点不是单纯"糊"，而是隔着一块有质感的玻璃。
 
-  透明度对照过澎湃 OS4 的实机效果：壁纸透出约 25%、整体是一层白雾
-  （猫的黑色轮廓透过白雾变成浅灰，而不是 60% 半透明那种「看得见底色」）。
-  所以这里用 75% 白 —— 比最初的 60% 更雾更亮，染主题色后同样保持暖白雾感。
+  四层结构（自下而上）：
+    1. 柔光斑 —— 模拟被揉开的模糊背景（高斯模糊的手感）
+    2. 白色半透蒙版 —— 玻璃的底色
+    3. 噪点颗粒 —— widget_noise.png 4-12% 微透明噪点平铺，玻璃的漫反射质感
+    4. 顶部高光渐变 + 细白描边 —— 玻璃边缘的漫反射高光
+
+  ⚠️ 本 drawable 不被染色（frosted 分支直接显示）：
+  SRC_IN 染色会把所有层的颜色都替换成主题色，白噪点和高光就全部失效了。
+  白玻璃本身与主题无关（澎湃实机同样如此），三套浅色主题下都协调。
 -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <corners android:radius="20dp" />
-    <solid android:color="#BFFFFFFF" />
-</shape>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- ① 模糊背景：两团柔光斑 -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="20dp" />
+            <gradient
+                android:type="radial"
+                android:centerX="0.2"
+                android:centerY="0.25"
+                android:gradientRadius="0.65"
+                android:startColor="#66B9D7EF"
+                android:centerColor="#2EB9D7EF"
+                android:endColor="#00B9D7EF" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="20dp" />
+            <gradient
+                android:type="radial"
+                android:centerX="0.82"
+                android:centerY="0.6"
+                android:gradientRadius="0.7"
+                android:startColor="#4CF3DFD8"
+                android:centerColor="#26F3DFD8"
+                android:endColor="#00F3DFD8" />
+        </shape>
+    </item>
+    <!-- ② 白色半透蒙版 -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="20dp" />
+            <solid android:color="#B3FFFFFF" />
+        </shape>
+    </item>
+    <!-- ③ 噪点颗粒（平铺 PNG） -->
+    <item>
+        <bitmap
+            android:src="@drawable/widget_noise"
+            android:tileModeX="repeat"
+            android:tileModeY="repeat" />
+    </item>
+    <!-- ④a 顶部高光：玻璃漫反射 -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="20dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#3CFFFFFF"
+                android:centerColor="#00FFFFFF"
+                android:centerY="0.3"
+                android:endColor="#00FFFFFF" />
+        </shape>
+    </item>
+    <!-- ④b 高光描边 -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="20dp" />
+            <stroke android:width="1dp" android:color="#59FFFFFF" />
+        </shape>
+    </item>
+</layer-list>

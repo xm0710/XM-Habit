@@ -79,29 +79,29 @@ object WidgetKit {
     fun shell(ctx: Context, layout: Int, skin: WidgetSkin): RemoteViews =
         RemoteViews(ctx.packageName, layout).apply {
             when (skin.bgMode) {
-                "blur" -> {
-                    // 高斯模糊：柔和光斑渐变层，染色后变成主题色系的模糊背景
-                    setViewVisibility(R.id.card_bg, View.VISIBLE)
-                    setImageViewResource(R.id.card_bg, R.drawable.widget_card_blur)
-                    setInt(R.id.card_bg, "setColorFilter", skin.card)
-                }
                 "frosted" -> {
-                    // 磨砂玻璃：半透明卡底（alpha 在 drawable 里），染色后壁纸能透过来，参考澎湃 OS4。
-                    // 描边不画：实机磨砂卡片没有描边，白雾本身自带边界，加了反而显脏。
-                    setViewVisibility(R.id.card_bg, View.VISIBLE)
-                    setImageViewResource(R.id.card_bg, R.drawable.widget_card_frosted)
-                    setInt(R.id.card_bg, "setColorFilter", skin.card)
+                    // 磨砂玻璃走独立 ImageView（不染色）：SRC_IN 染色会把所有层颜色
+                    // 换成主题色，白噪点/高光就全失效；且 card_bg 上残留的旧 filter
+                    // 会在视图复用时污染磨砂 drawable —— 两个 ImageView 物理隔离。
+                    setViewVisibility(R.id.card_bg, View.INVISIBLE)
+                    setViewVisibility(R.id.card_frosted, View.VISIBLE)
                     setColorLayer(this, R.id.card_stroke, null)
                 }
                 else -> {
-                    // 显式切回纯色底：桌面会复用视图树、布局不变就不重新 inflate，
-                    // 从 blur/frosted 切回 solid 时若只染色，上一模式的 drawable 会残留
-                    setImageViewResource(R.id.card_bg, R.drawable.widget_card_fill)
+                    // solid / blur 都染主题色。显式切图，防止从 frosted 切回时
+                    // 布局默认 src 与运行时状态不一致。
+                    setViewVisibility(R.id.card_frosted, View.INVISIBLE)
+                    setViewVisibility(R.id.card_bg, View.VISIBLE)
+                    setImageViewResource(
+                        R.id.card_bg,
+                        if (skin.bgMode == "blur") R.drawable.widget_card_blur else R.drawable.widget_card_fill
+                    )
                     setInt(R.id.card_bg, "setColorFilter", skin.card)
+                    setColorLayer(this, R.id.card_stroke, skin.cardStroke)
                 }
             }
-            setColorLayer(this, R.id.card_stroke, skin.cardStroke)
         }
+
 
     /**
      * 写一段受「字号设置」控制的文本。

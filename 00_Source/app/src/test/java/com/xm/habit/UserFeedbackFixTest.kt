@@ -85,11 +85,18 @@ class UserFeedbackFixTest {
         assertTrue(File(moduleRoot, "src/main/java/com/xm/habit/ui/HelpTip.kt").exists())
         val editor = src("ui/HabitEditorScreen.kt")
         assertTrue("追踪时长说明", editor.contains("R.string.help_track_duration"))
-        assertTrue("计量单位说明", editor.contains("R.string.help_measure_unit"))
+        // 文本字段的说明已收进框内 placeholder（用户反馈：游离的 ? 图标不美观）
+        assertTrue("计量单位说明进框", editor.contains("R.string.unit_placeholder"))
+        assertTrue("提醒时间说明进框", editor.contains("R.string.reminder_placeholder"))
+        assertTrue("情境提示说明进框", editor.contains("R.string.cue_placeholder"))
+        assertTrue("身份宣言说明进框", editor.contains("R.string.identity_placeholder"))
+        assertTrue("休息日说明进框", editor.contains("R.string.rest_days_placeholder"))
         assertTrue("每日目标说明", editor.contains("R.string.help_daily_target"))
         assertTrue("周目标说明", editor.contains("R.string.help_weekly_goal"))
         assertTrue("部分完成说明", editor.contains("R.string.help_partial"))
         assertTrue("允许超额说明", editor.contains("R.string.help_overshoot"))
+        // 文本字段区不应再有游离的 ? 提示（SwitchRow 右侧的仍保留）
+        assertFalse("计量单位旁不得再有游离 HelpTip", editor.contains("HelpTip(stringResource(R.string.help_measure_unit))"))
     }
 
     @Test

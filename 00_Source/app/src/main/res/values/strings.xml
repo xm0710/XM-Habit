@@ -58,12 +58,13 @@
     <string name="help_daily_target">一天要点几次才算完成（1–20）。例如喝水目标 8 杯，就设为 8。</string>
     <string name="help_partial">开启后，没达到每日目标但有过打卡的日子也算入周目标；关闭则只有完整完成的日子才算。</string>
     <string name="help_overshoot">开启后允许一天内超过每日目标继续计数；关闭时到目标就封顶。</string>
-    <string name="help_measure_unit">计量单位，比如「毫升」「公里」。填了之后长按格子可以填具体数值。</string>
     <string name="help_track_duration">开启后，长按格子可以记录这次习惯花了多长时间（秒）。比如冥想 600 秒。</string>
-    <string name="help_reminder">每天提醒你的时间（24 小时制，如 09:30）。需要在设置里打开提醒总开关才会生效。</string>
-    <string name="help_cue">情境提示：在什么时间、什么地点或什么情境下做这个习惯，帮助你触发行动。</string>
-    <string name="help_identity">身份宣言：把这个习惯和「我是谁」联系起来，比如「我是一个每天读书的人」。</string>
-    <string name="help_skip_weekdays">每周固定不做这个习惯的星期几。仅作视觉标记，不影响周目标天数（仍按 7 天算）。</string>
+    <string name="rest_days">固定休息日</string>
+    <string name="rest_days_placeholder">1=周一 … 7=周日，逗号分隔</string>
+    <string name="unit_placeholder">如：毫升、公里</string>
+    <string name="reminder_placeholder">24 小时制，如 09:30</string>
+    <string name="cue_placeholder">在什么时间、地点触发行动</string>
+    <string name="identity_placeholder">如：我是一个每天读书的人</string>
     <string name="help_name">习惯的名称，会显示在本周网格和今日清单里。</string>
     <string name="selected">已选中</string>
     <string name="duplicate">复制</string>

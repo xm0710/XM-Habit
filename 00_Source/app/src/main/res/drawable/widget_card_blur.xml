@@ -9,11 +9,11 @@
   每套主题自动协调，无需另出深浅两版。
 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 底：与磨砂同源的半透明白，染色后 = 60% 主题卡底 -->
+    <!-- 底：轻蒙版 40%，模糊要「很透、很干净」 -->
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="20dp" />
-            <solid android:color="#99FFFFFF" />
+            <solid android:color="#66FFFFFF" />
         </shape>
     </item>
     <!-- 左上柔光斑 -->

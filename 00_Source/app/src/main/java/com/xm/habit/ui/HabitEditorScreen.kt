@@ -276,20 +276,23 @@ fun HabitEditorScreen(repo: Repository, habitId: String?, onDone: () -> Unit) {
                 }
             }
             if (advanced) {
+                // 统一间距：删掉 HelpTip 占位后各字段不能首尾相接
+                Column(verticalArrangement = Arrangement.spacedBy(Space.x1)) {
                 SwitchRow(stringResource(R.string.partial_days_count), stringResource(R.string.help_partial), partial) { partial = it }
                 SwitchRow(stringResource(R.string.allow_overshoot), stringResource(R.string.help_overshoot), overshoot) { overshoot = it }
-                OutlinedTextField(value = unit, onValueChange = { unit = it }, label = { Text(stringResource(R.string.measure_unit)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                HelpTip(stringResource(R.string.help_measure_unit))
+                // 字段统一布局：标题在框外，说明收进框内 placeholder，不再有游离的 ? 图标
+                Text(stringResource(R.string.measure_unit), style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(value = unit, onValueChange = { unit = it }, placeholder = { Text(stringResource(R.string.unit_placeholder)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 SwitchRow(stringResource(R.string.track_duration), stringResource(R.string.help_track_duration), trackDuration) { trackDuration = it }
-                OutlinedTextField(value = reminder, onValueChange = { reminder = it }, label = { Text(stringResource(R.string.daily_reminder)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text), modifier = Modifier.fillMaxWidth())
-                HelpTip(stringResource(R.string.help_reminder))
-                OutlinedTextField(value = cue, onValueChange = { cue = it }, label = { Text(stringResource(R.string.cue_situation)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                HelpTip(stringResource(R.string.help_cue))
-                OutlinedTextField(value = identity, onValueChange = { identity = it }, label = { Text(stringResource(R.string.identity_statement)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                HelpTip(stringResource(R.string.help_identity))
-                Text(stringResource(R.string.skip_weekdays_hint))
-                HelpTip(stringResource(R.string.help_skip_weekdays))
-                OutlinedTextField(value = skipDays, onValueChange = { skipDays = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text(stringResource(R.string.daily_reminder), style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(value = reminder, onValueChange = { reminder = it }, placeholder = { Text(stringResource(R.string.reminder_placeholder)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text), modifier = Modifier.fillMaxWidth())
+                Text(stringResource(R.string.cue_situation), style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(value = cue, onValueChange = { cue = it }, placeholder = { Text(stringResource(R.string.cue_placeholder)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text(stringResource(R.string.identity_statement), style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(value = identity, onValueChange = { identity = it }, placeholder = { Text(stringResource(R.string.identity_placeholder)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text(stringResource(R.string.rest_days), style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(value = skipDays, onValueChange = { skipDays = it }, placeholder = { Text(stringResource(R.string.rest_days_placeholder)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
             }
 
             Spacer(Modifier.height(Space.x4))

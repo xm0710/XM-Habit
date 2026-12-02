@@ -19,6 +19,17 @@
         android:scaleType="fitXY"
         android:src="@drawable/widget_card_fill" />
 
+    <!-- 磨砂玻璃专用层：与 card_bg 分离的 ImageView，避免「solid/blur 的染色 filter
+         在视图复用时残留到不染色的磨砂 drawable 上」（beta 4 同款坑，见 WidgetKit 注释） -->
+    <ImageView
+        android:id="@+id/card_frosted"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_card_frosted"
+        android:visibility="invisible" />
+
     <ImageView
         android:id="@+id/card_stroke"
         android:layout_width="match_parent"

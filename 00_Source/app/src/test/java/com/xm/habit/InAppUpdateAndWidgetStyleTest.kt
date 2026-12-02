@@ -78,7 +78,11 @@ class InAppUpdateAndWidgetStyleTest {
         assertTrue("皮肤带行间距", skin.contains("val spacingScale: Float"))
         val kit = src("widget/WidgetKit.kt")
         assertTrue("skin() 从偏好读取外观", kit.contains("repo.prefs.widgetBg"))
-        assertTrue("shell 按背景模式分支", kit.contains("R.drawable.widget_card_frosted") && kit.contains("R.drawable.widget_card_blur"))
+        // frosted 走独立 ImageView（card_frosted，不染色隔离 colorFilter），blur 仍走染色层
+        assertTrue("frosted 独立层隔离", kit.contains("R.id.card_frosted"))
+        assertTrue("blur 仍由染色层承载", kit.contains("R.drawable.widget_card_blur"))
+        val weekLayout = File(moduleRoot, "src/main/res/layout/widget_week.xml").readText()
+        assertTrue("布局含磨砂专用层", weekLayout.contains("@+id/card_frosted") && weekLayout.contains("@drawable/widget_card_frosted"))
     }
 
     @Test
@@ -87,7 +91,12 @@ class InAppUpdateAndWidgetStyleTest {
         val frosted = File(moduleRoot, "src/main/res/drawable/widget_card_frosted.xml")
         assertTrue("磨砂玻璃 drawable 存在", frosted.exists())
         // 半透明是磨砂的核心：alpha 99（60%）让壁纸透出
-        assertTrue("磨砂必须半透明（75% 白雾，对照澎湃 OS4 实机）", frosted.readText().contains("#BFFFFFFF"))
+        val frostedText = frosted.readText()
+        // 用户定义的磨砂配方：模糊光斑 + 白蒙版 + 噪点 + 高光描边，四层缺一不可
+        assertTrue("磨砂含白蒙版", frostedText.contains("#B3FFFFFF"))
+        assertTrue("磨砂含噪点层", frostedText.contains("widget_noise"))
+        assertTrue("磨砂含高光描边", frostedText.contains("#59FFFFFF"))
+        assertTrue("噪点 PNG 资源存在", File(moduleRoot, "src/main/res/drawable-nodpi/widget_noise.png").exists())
         val blur = File(moduleRoot, "src/main/res/drawable/widget_card_blur.xml")
         assertTrue("高斯模糊 drawable 存在", blur.exists())
         assertTrue("模糊层是径向渐变光斑", blur.readText().contains("android:type=\"radial\""))
