@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  色板第 2 色（#E07A5F）的完成格：圆角实心。
+  用 setImageViewResource 直接切图，**故意不走 setColorFilter** ——
+  之前用 colorFilter 去染白色 shape，在部分设备上不生效，导致完成格和空格一个颜色。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="8dp" />
+    <solid android:color="#E07A5F" />
+</shape>

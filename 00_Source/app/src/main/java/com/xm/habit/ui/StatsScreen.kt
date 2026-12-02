@@ -256,14 +256,6 @@ private fun HabitBankCard(habit: Habit, facts: HabitFacts, onOpen: () -> Unit) {
                     BigNumber(facts.totalChecks.toString(), stringResource(R.string.stats_total_checks))
                     Spacer(Modifier.width(Space.x6))
                     BigNumber(facts.streak.current.toString(), stringResource(R.string.stats_current_streak))
-                    Spacer(Modifier.weight(1f))
-                    // 银行卡芯片的视觉暗示
-                    Box(
-                        Modifier
-                            .size(width = Size.x2, height = Size.x1)
-                            .clip(RoundedCornerShape(Radius.xs))
-                            .background(Color.White.copy(alpha = 0.22f))
-                    )
                 }
                 Spacer(Modifier.weight(1f))
 

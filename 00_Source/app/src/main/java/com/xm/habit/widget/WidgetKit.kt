@@ -113,6 +113,59 @@ object WidgetKit {
         R.id.c1_fill, R.id.c2_fill, R.id.c3_fill, R.id.c4_fill,
         R.id.c5_fill, R.id.c6_fill, R.id.c7_fill
     )
+
+    /**
+     * 完成格专用图层，每格一个，与 CELL_FILL 完全叠合。
+     *
+     * 为什么要多一层：`setImageViewResource` 换图后，ImageView 会把缓存的 mColorFilter
+     * 重新应用到新 drawable 上（见 ImageView.setImageDrawable）。所以「用 colorFilter 染浅灰底」
+     * 和「用切图显示彩色底」不能共用同一个 ImageView，否则两套颜色会互相污染。
+     */
+    private val DONE_FILL = intArrayOf(
+        R.id.c1_done, R.id.c2_done, R.id.c3_done, R.id.c4_done,
+        R.id.c5_done, R.id.c6_done, R.id.c7_done
+    )
+
+    /**
+     * 偏好色板（与 HabitEditorScreen 的 COLORS 一一对应）及其预置圆角实心图。
+     *
+     * 完成格直接切图，**不走 setColorFilter** —— 之前用 colorFilter 染白色 shape，
+     * 在部分设备上根本不生效，用户看到的就是「打卡和没打卡一个颜色」。
+     */
+    private val TILE_COLORS = intArrayOf(
+        0xFF1DC7B7.toInt(), 0xFFE07A5F.toInt(), 0xFF3D81F6.toInt(), 0xFF7C5CFC.toInt(),
+        0xFF4E7A4E.toInt(), 0xFFD4A373.toInt(), 0xFFE45C8E.toInt(), 0xFF607D8B.toInt()
+    )
+    private val TILE_RES = intArrayOf(
+        R.drawable.widget_tile_1, R.drawable.widget_tile_2, R.drawable.widget_tile_3,
+        R.drawable.widget_tile_4, R.drawable.widget_tile_5, R.drawable.widget_tile_6,
+        R.drawable.widget_tile_7, R.drawable.widget_tile_8
+    )
+
+    /** 找最接近的色板图。习惯色本来就取自这 8 个，正常情况下是精确命中。 */
+    fun tileFor(habitColor: Int): Int {
+        var best = 0
+        var bestDist = Long.MAX_VALUE
+        TILE_COLORS.forEachIndexed { i, c ->
+            val dr = (Color.red(c) - Color.red(habitColor)).toLong()
+            val dg = (Color.green(c) - Color.green(habitColor)).toLong()
+            val db = (Color.blue(c) - Color.blue(habitColor)).toLong()
+            val d = dr * dr + dg * dg + db * db
+            if (d < bestDist) {
+                bestDist = d
+                best = i
+            }
+        }
+        return TILE_RES[best]
+    }
+
+    /** 深色底配白勾，浅色底配黑勾 —— 不再固定用主题的 widgetCheck。 */
+    fun markOn(habitColor: Int): Int {
+        val lum = (0.299 * Color.red(habitColor) +
+            0.587 * Color.green(habitColor) +
+            0.114 * Color.blue(habitColor)) / 255.0
+        return if (lum > 0.62) Color.BLACK else Color.WHITE
+    }
     private val CELL_STROKE = intArrayOf(
         R.id.c1_stroke, R.id.c2_stroke, R.id.c3_stroke, R.id.c4_stroke,
         R.id.c5_stroke, R.id.c6_stroke, R.id.c7_stroke
@@ -154,20 +207,37 @@ object WidgetKit {
         rv: RemoteViews,
         index: Int,
         skin: WidgetSkin,
-        tint: Int,
+        habitColor: Int,
         count: Int,
         skipped: Boolean,
         isToday: Boolean,
         showCount: Boolean
     ) {
+        val i = index.coerceIn(0, 6)
         when {
-            skipped -> paintCell(rv, index, "–", skin.cellMarkOff, null, skin.cellStroke)
-            count <= 0 -> paintCell(
-                rv, index, "", skin.cellMarkOff, skin.cellFill,
-                if (isToday) skin.accent else null
-            )
-            count > 1 && showCount -> paintCell(rv, index, count.toString(), skin.cellMarkOn, tint, null)
-            else -> paintCell(rv, index, "✓", skin.cellMarkOn, tint, null)
+            skipped -> {
+                setColorLayer(rv, DONE_FILL[i], null)
+                paintCell(rv, i, "–", skin.cellMarkOff, null, skin.cellStroke)
+            }
+            count <= 0 -> {
+                setColorLayer(rv, DONE_FILL[i], null)
+                paintCell(
+                    rv, i, "", skin.cellMarkOff, skin.cellFill,
+                    if (isToday) skin.accent else null
+                )
+            }
+            else -> {
+                // 完成格：直接切色板实心图，完全不经过 colorFilter
+                rv.setViewVisibility(DONE_FILL[i], View.VISIBLE)
+                rv.setImageViewResource(DONE_FILL[i], tileFor(habitColor))
+                setColorLayer(rv, CELL_FILL[i], null)
+                setColorLayer(rv, CELL_STROKE[i], null)
+                rv.setTextViewText(
+                    CELL_MARK[i],
+                    if (count > 1 && showCount) count.toString() else "✓"
+                )
+                rv.setTextColor(CELL_MARK[i], markOn(habitColor))
+            }
         }
     }
 
@@ -213,6 +283,8 @@ object WidgetKit {
         stroke: Int?,
         click: PendingIntent? = null
     ): RemoteViews = RemoteViews(ctx.packageName, R.layout.widget_cell).apply {
+        // 默认隐藏完成层，避免复用时残留上一轮的彩色格
+        setViewVisibility(R.id.cell_done, View.INVISIBLE)
         setTextViewText(R.id.cell_mark, mark)
         setTextColor(R.id.cell_mark, markColor)
         setTextViewTextSize(R.id.cell_mark, TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -228,8 +300,22 @@ object WidgetKit {
     fun emptyCell(ctx: Context, skin: WidgetSkin, isToday: Boolean, click: PendingIntent? = null): RemoteViews =
         cell(ctx, skin, "", skin.cellMarkOff, skin.cellFill, if (isToday) skin.accent else null, click)
 
-    fun doneCell(ctx: Context, skin: WidgetSkin, tint: Int, mark: String = "✓", click: PendingIntent? = null): RemoteViews =
-        cell(ctx, skin, mark, skin.cellMarkOn, tint, null, click)
+    /** 完成格：切到对应色板的实心圆角图，并按底色亮度选黑/白勾。 */
+    fun doneCell(
+        ctx: Context,
+        skin: WidgetSkin,
+        habitColor: Int,
+        mark: String = "✓",
+        click: PendingIntent? = null
+    ): RemoteViews = RemoteViews(ctx.packageName, R.layout.widget_cell).apply {
+        setViewVisibility(R.id.cell_done, View.VISIBLE)
+        setImageViewResource(R.id.cell_done, tileFor(habitColor))
+        setColorLayer(this, R.id.cell_fill, null)
+        setColorLayer(this, R.id.cell_stroke, null)
+        setTextViewText(R.id.cell_mark, mark)
+        setTextColor(R.id.cell_mark, markOn(habitColor))
+        if (click != null) setOnClickPendingIntent(R.id.cell_root, click)
+    }
 
     fun skippedCell(ctx: Context, skin: WidgetSkin, click: PendingIntent? = null): RemoteViews =
         cell(ctx, skin, "–", skin.cellMarkOff, null, skin.cellStroke, click)

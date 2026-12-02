@@ -122,7 +122,10 @@ class WidgetRedesignTest {
         // 尺寸按新布局实测：14dp padding + 20dp 顶栏 + 行高 26dp
         assertTrue("Today 高度适配 5 行", today.contains("android:minHeight=\"180dp\""))
         assertTrue("Today 宽度容纳名称+计数+格子", today.contains("android:minWidth=\"260dp\""))
-        assertTrue("Week 高度适配表头 + 3 个两行制习惯", week.contains("android:minHeight=\"210dp\""))
+        // 桌面 4×7 网格：默认落在 4×2（放 2 行），用户拉高到 4×3 自然变 3 行
+        assertTrue("Week 默认 4×2 高度", week.contains("android:minHeight=\"155dp\""))
+        assertTrue("Week 默认目标 2 格高", week.contains("android:targetCellHeight=\"2\""))
+        assertTrue("Week 允许自由缩放", week.contains("android:resizeMode=\"horizontal|vertical\""))
         assertTrue("Week 宽度容纳 7 格不挤压习惯名", week.contains("android:minWidth=\"300dp\""))
     }
 }

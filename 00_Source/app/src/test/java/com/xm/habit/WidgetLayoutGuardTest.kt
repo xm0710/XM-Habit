@@ -200,6 +200,24 @@ class WidgetLayoutGuardTest {
     }
 
     @Test
+    fun `done cells use pre-tinted drawables instead of color filters`() {
+        // 用户机上 setColorFilter 染白色 shape 明显没生效，完成格和空格一个颜色、
+        // 白勾压在浅灰底上看不见。现在完成格走「预置色板图 + setImageViewResource」。
+        val kit = src("widget/WidgetKit.kt")
+        assertTrue("完成格直接切色板图", kit.contains("setImageViewResource(DONE_FILL[i], tileFor(habitColor))"))
+        assertTrue("8 个色板映射齐全", kit.contains("R.drawable.widget_tile_8"))
+        assertTrue("按底色亮度选勾色", kit.contains("fun markOn("))
+        (1..8).forEach {
+            assertTrue("色板图 widget_tile_$it 必须存在", File(moduleRoot, "src/main/res/drawable/widget_tile_$it.xml").exists())
+        }
+        // 完成层必须和浅灰底分开两个 ImageView：setImageViewResource 会让 ImageView
+        // 把缓存的 mColorFilter 重新套到新图上，共用一层会互相污染
+        val row = File(moduleRoot, "src/main/res/layout/widget_week_row.xml").readText()
+        assertTrue("每格有独立的完成图层", row.contains("@+id/c7_done"))
+        assertTrue("完成图层与浅灰底分层", row.contains("@+id/c7_fill"))
+    }
+
+    @Test
     fun `week kit still avoids bitmaps`() {
         val kit = src("widget/WidgetKit.kt")
         // 回归守卫：位图会让 RemoteViews 超过 Binder 的 1MB 事务上限

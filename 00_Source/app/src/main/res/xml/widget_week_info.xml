@@ -2,10 +2,10 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_week_label"
     android:initialLayout="@layout/widget_week"
-    android:minHeight="210dp"
+    android:minHeight="155dp"
     android:minWidth="300dp"
     android:resizeMode="horizontal|vertical"
-    android:targetCellHeight="4"
+    android:targetCellHeight="2"
     android:targetCellWidth="5"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />

@@ -46,15 +46,23 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:paddingTop="3dp"
-        android:paddingBottom="3dp">
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp">
 
         <FrameLayout
             android:id="@+id/c1_root"
             android:layout_width="0dp"
-            android:layout_height="26dp"
+            android:layout_height="24dp"
             android:layout_marginEnd="3dp"
             android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/c1_done"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_tile_1" />
 
             <ImageView
                 android:id="@+id/c1_fill"
@@ -83,9 +91,17 @@
         <FrameLayout
             android:id="@+id/c2_root"
             android:layout_width="0dp"
-            android:layout_height="26dp"
+            android:layout_height="24dp"
             android:layout_marginEnd="3dp"
             android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/c2_done"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_tile_1" />
 
             <ImageView
                 android:id="@+id/c2_fill"
@@ -114,9 +130,17 @@
         <FrameLayout
             android:id="@+id/c3_root"
             android:layout_width="0dp"
-            android:layout_height="26dp"
+            android:layout_height="24dp"
             android:layout_marginEnd="3dp"
             android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/c3_done"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_tile_1" />
 
             <ImageView
                 android:id="@+id/c3_fill"
@@ -145,9 +169,17 @@
         <FrameLayout
             android:id="@+id/c4_root"
             android:layout_width="0dp"
-            android:layout_height="26dp"
+            android:layout_height="24dp"
             android:layout_marginEnd="3dp"
             android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/c4_done"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_tile_1" />
 
             <ImageView
                 android:id="@+id/c4_fill"
@@ -176,9 +208,17 @@
         <FrameLayout
             android:id="@+id/c5_root"
             android:layout_width="0dp"
-            android:layout_height="26dp"
+            android:layout_height="24dp"
             android:layout_marginEnd="3dp"
             android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/c5_done"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_tile_1" />
 
             <ImageView
                 android:id="@+id/c5_fill"
@@ -207,9 +247,17 @@
         <FrameLayout
             android:id="@+id/c6_root"
             android:layout_width="0dp"
-            android:layout_height="26dp"
+            android:layout_height="24dp"
             android:layout_marginEnd="3dp"
             android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/c6_done"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_tile_1" />
 
             <ImageView
                 android:id="@+id/c6_fill"
@@ -238,9 +286,17 @@
         <FrameLayout
             android:id="@+id/c7_root"
             android:layout_width="0dp"
-            android:layout_height="26dp"
+            android:layout_height="24dp"
             android:layout_marginEnd="3dp"
             android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/c7_done"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_tile_1" />
 
             <ImageView
                 android:id="@+id/c7_fill"

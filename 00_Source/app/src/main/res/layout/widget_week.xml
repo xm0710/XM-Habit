@@ -41,9 +41,9 @@
         android:layout_height="match_parent"
         android:orientation="vertical"
         android:paddingLeft="14dp"
-        android:paddingTop="12dp"
+        android:paddingTop="10dp"
         android:paddingRight="14dp"
-        android:paddingBottom="12dp">
+        android:paddingBottom="10dp">
 
         <!-- 顶栏：左边 7 个周进度点，右边日期范围。整条点击进 App。 -->
         <LinearLayout

@@ -111,11 +111,10 @@ class WeekWidgetProvider : AppWidgetProvider() {
             val skips = WidgetData.weekSkips(repo, dates)
             val habits = repo.habits(false)
 
-            // 7 个进度点：这天有任意打卡就实心
-            val dots = BooleanArray(7) { i ->
-                val day = dates[i].toString()
-                counts.any { (key, value) -> key.second == day && value > 0 }
-            }
+            // 7 个进度点 = 今天在这一周的位置：周一到今天都实心（周三亮 3 个）。
+            // 早先按「这天有打卡」点亮，结果周三只亮 2 个，看着像坏了。
+            val todayIdx = dates.indexOfFirst { it.toString() == LocalDate.now().toString() }
+            val dots = BooleanArray(7) { i -> todayIdx >= 0 && i <= todayIdx }
             WidgetKit.paintDots(rv, dots, skin)
 
             val reached = habits.count {

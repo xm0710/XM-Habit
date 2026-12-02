@@ -21,6 +21,14 @@
             android:layout_weight="1">
 
             <ImageView
+                android:id="@+id/c1_done"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_tile_1" />
+
+            <ImageView
                 android:id="@+id/c1_fill"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
@@ -50,6 +58,14 @@
             android:layout_height="26dp"
             android:layout_marginEnd="3dp"
             android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/c2_done"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_tile_1" />
 
             <ImageView
                 android:id="@+id/c2_fill"
@@ -83,6 +99,14 @@
             android:layout_weight="1">
 
             <ImageView
+                android:id="@+id/c3_done"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_tile_1" />
+
+            <ImageView
                 android:id="@+id/c3_fill"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
@@ -112,6 +136,14 @@
             android:layout_height="26dp"
             android:layout_marginEnd="3dp"
             android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/c4_done"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_tile_1" />
 
             <ImageView
                 android:id="@+id/c4_fill"
@@ -145,6 +177,14 @@
             android:layout_weight="1">
 
             <ImageView
+                android:id="@+id/c5_done"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_tile_1" />
+
+            <ImageView
                 android:id="@+id/c5_fill"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
@@ -176,6 +216,14 @@
             android:layout_weight="1">
 
             <ImageView
+                android:id="@+id/c6_done"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_tile_1" />
+
+            <ImageView
                 android:id="@+id/c6_fill"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
@@ -205,6 +253,14 @@
             android:layout_height="26dp"
             android:layout_marginEnd="3dp"
             android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/c7_done"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_tile_1" />
 
             <ImageView
                 android:id="@+id/c7_fill"

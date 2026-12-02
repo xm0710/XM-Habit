@@ -89,7 +89,7 @@ class HabitWidgetProvider : AppWidgetProvider() {
                     rv = cells,
                     index = i,
                     skin = skin,
-                    tint = tint,
+                    habitColor = tint,
                     count = counts[key] ?: 0,
                     skipped = key in skips,
                     isToday = date.toString() == today,

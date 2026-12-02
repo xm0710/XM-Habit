@@ -9,10 +9,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -41,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -171,8 +181,17 @@ fun AppRoot(repo: Repository, deepLink: String?, fileUri: Uri? = null) {
 private data class NavItem(val key: String, val labelRes: Int, val icon: ImageVector)
 
 /**
- * 底部导航：参考设计稿的浮动胶囊栏。
- * 选中项为主色圆底 + 白色图标 + 主色文字，未选中为灰图标灰文字。
+ * 底部导航：浮动胶囊栏 + 滑动指示器。
+ *
+ * 早先是「每个 tab 自己画圆底」：切换时圆底硬生生出现/消失、图标和文字瞬间变色，
+ * 完全没有过渡，观感就是闪一下。现在改成：
+ *
+ * 1. 全场只有一个实心圆，用弹簧动画在四个 tab 之间平移（滑动指示器）
+ * 2. 图标 tint / 文字颜色走 animateColorAsState 渐变
+ * 3. 选中图标 1.0、未选中 0.86，让"选中"有落点
+ *
+ * 指示器是绝对定位的，所以它和图标必须共用同一个 36dp 槽位、同一个 top 偏移，
+ * 否则圆和图标会错开 —— 这是这类滑动指示器最容易翻车的地方。
  */
 @Composable
 private fun XMBottomBar(current: String, onSelect: (String) -> Unit) {
@@ -182,57 +201,93 @@ private fun XMBottomBar(current: String, onSelect: (String) -> Unit) {
         NavItem("stats", R.string.tab_stats, Icons.Filled.Insights),
         NavItem("settings", R.string.tab_settings, Icons.Filled.Settings)
     )
+    val index = items.indexOfFirst { it.key == current }.coerceAtLeast(0)
+    val barHeight = 72.dp
+    val inset = Space.x1
+    val slot = Size.x2 + Space.x1   // 36dp：指示器和图标共用的槽位
+    val slotTop = Space.x2 + 2.dp   // 10dp：槽位相对栏顶的偏移，两边必须一致
+
     Box(
         Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = Space.x4, vertical = Space.x2)
     ) {
-        Row(
+        BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
-                .height(72.dp)
+                .height(barHeight)
                 .shadow(12.dp, RoundedCornerShape(Radius.pill), clip = false)
                 .clip(RoundedCornerShape(Radius.pill))
                 .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = Space.x1, vertical = Space.x1),
-            verticalAlignment = Alignment.CenterVertically
         ) {
-            items.forEach { item ->
-                val selected = current == item.key
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(Radius.pill))
-                        .clickable { onSelect(item.key) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Box(
+            val itemWidth = (maxWidth - inset * 2) / items.size
+
+            // 弹簧而不是 tween：tab 间距大，线性动画会显得生硬
+            val indicatorX by animateDpAsState(
+                targetValue = inset + itemWidth * index + (itemWidth - slot) / 2,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                label = "navIndicatorX"
+            )
+
+            Box(
+                Modifier
+                    .offset(x = indicatorX, y = slotTop)
+                    .size(slot)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = inset),
+                verticalAlignment = Alignment.Top
+            ) {
+                items.forEachIndexed { i, item ->
+                    val selected = i == index
+                    val iconTint by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = tween(220),
+                        label = "navIconTint"
+                    )
+                    val labelColor by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = tween(220),
+                        label = "navLabelColor"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1f else 0.86f,
+                        animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium),
+                        label = "navIconScale"
+                    )
+                    Column(
                         Modifier
-                            .size(Size.x2 + Space.x1)
-                            .clip(CircleShape)
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
-                            ),
-                        contentAlignment = Alignment.Center
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(Radius.pill))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { onSelect(item.key) }
+                            .padding(top = slotTop),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = null,
-                            tint = if (selected) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(Size.x1)
+                        Box(Modifier.size(slot), contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = null,
+                                tint = iconTint,
+                                modifier = Modifier.size(Size.x1).scale(iconScale)
+                            )
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            stringResource(item.labelRes),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = labelColor
                         )
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        stringResource(item.labelRes),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (selected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
         }

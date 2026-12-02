@@ -99,7 +99,7 @@ internal class WeekRowFactory(private val ctx: Context) : RemoteViewsService.Rem
                 rv = rv,
                 index = i,
                 skin = s,
-                tint = row.tint,
+                habitColor = row.tint,
                 count = row.counts[i],
                 skipped = row.skipped[i],
                 isToday = i == todayIndex,
