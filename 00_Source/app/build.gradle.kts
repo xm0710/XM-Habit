@@ -22,7 +22,7 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = 24
-        versionName = "1.16.0 beta 15"
+        versionName = "1.16.0 beta 14"
     }
 
     testOptions {
