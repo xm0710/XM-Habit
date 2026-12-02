@@ -42,7 +42,12 @@ class InAppUpdateAndWidgetStyleTest {
         assertFalse("不再用 DownloadManager 甩下载链接", dl.contains("DownloadManager"))
         val panel = src("ui/SettingsScreen.kt")
         assertTrue("更新页有进度条", panel.contains("LinearProgressIndicator"))
-        assertTrue("更新页显示 Release 更新说明预览", panel.contains("update_notes_title"))
+        assertTrue("更新页显示更新内容预告", panel.contains("update_preview_title"))
+        // 图1样式：下载中行带实时速度与取消按钮
+        assertTrue("下载速度格式化", panel.contains("formatSpeed"))
+        assertTrue("下载可取消", panel.contains("UpdateDownloader.cancel()"))
+        assertTrue("App 本体条目行", panel.contains("update_app_body"))
+        assertTrue("进度状态带速度字段", src("util/UpdateDownloader.kt").contains("speedBps"))
     }
 
     @Test

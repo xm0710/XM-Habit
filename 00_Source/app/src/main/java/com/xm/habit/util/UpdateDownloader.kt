@@ -10,7 +10,10 @@ import android.widget.Toast
 import com.xm.habit.domain.UpdateChecker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -38,8 +41,8 @@ object UpdateDownloader {
         /** 空闲：没在下载。 */
         object Idle : DownloadState()
 
-        /** 下载中，percent 0..100。 */
-        data class Progress(val percent: Int, val bytes: Long, val total: Long) : DownloadState()
+        /** 下载中，percent 0..100，speedBps 为实时速度（字节/秒）。 */
+        data class Progress(val percent: Int, val bytes: Long, val total: Long, val speedBps: Long = 0) : DownloadState()
 
         /** 下载完成，file 为 APK 落盘路径。 */
         data class Done(val file: File, val tag: String) : DownloadState()
@@ -57,7 +60,26 @@ object UpdateDownloader {
     /** 串行化「启动下载」的判断与置位，杜绝快速双击并行下两份的竞态。 */
     private val startLock = Any()
 
+    /** 当前下载任务：取消按钮用。 */
+    private var activeJob: Job? = null
+
     fun isDownloading(): Boolean = _state.value is DownloadState.Progress
+
+    /**
+     * 用户主动取消：停协程、删半成品、状态回 Idle。
+     * 协程体里以 CancellationException 区分「取消」与「失败」，不弹错误。
+     */
+    fun cancel() {
+        synchronized(startLock) {
+            activeJob?.cancel()
+            activeJob = null
+            // 只抹「下载中」的状态：若已 Done 且正在走安装提交，
+            // 系统确认框马上会弹，把状态抹成 Idle 反而让用户看到"无状态却有安装框"
+            if (_state.value is DownloadState.Progress) {
+                _state.value = DownloadState.Idle
+            }
+        }
+    }
 
     /**
      * 检查更新（挂起函数，调用方放在自己的 IO 上下文里）。
@@ -102,13 +124,16 @@ object UpdateDownloader {
         synchronized(startLock) {
             if (_state.value is DownloadState.Progress) return
             // 在 launch 之前就置位：scope.launch 是异步调度的，
-            // 若等协程体里再置位，快速双击会两次都读到 Idle
+            // 若等协程体里再置位，快速双击会两次都读到 Idle。
+            // 赋值也在锁内：否则「锁内置位 → 赋值前 cancel」会出现取消落空。
             _state.value = DownloadState.Progress(0, 0, 0)
-        }
-        scope.launch {
+            activeJob = scope.launch {
             val dir = File(appContext.filesDir, "update").apply { mkdirs() }
             // 清掉旧版本的安装包，下载目录不无限膨胀
-            dir.listFiles()?.forEach { if (it.name != "xmhabit-${release.tagName}.apk") it.delete() }
+            val keepFile = (_state.value as? DownloadState.Done)?.file?.absolutePath
+            dir.listFiles()?.forEach {
+                if (it.name != "xmhabit-${release.tagName}.apk" && it.absolutePath != keepFile) it.delete()
+            }
             val out = File(dir, "xmhabit-${release.tagName}.apk")
             var conn: HttpURLConnection? = null
             try {
@@ -123,17 +148,31 @@ object UpdateDownloader {
                         val buf = ByteArray(8192)
                         var read = 0L
                         var lastPercent = -1
+                        // 速度采样：用跨百分点间的增量算，粒度足够且不频闪
+                        var sampleBytes = 0L
+                        var sampleStart = System.currentTimeMillis()
+                        var speedBps = 0L
                         while (true) {
+                            // 阻塞读也要响应取消：否则 cancel 后协程会把文件下完
+                            ensureActive()
                             val n = input.read(buf)
                             if (n < 0) break
                             fos.write(buf, 0, n)
                             read += n
+                            sampleBytes += n
                             if (total > 0) {
                                 val percent = (read * 100 / total).toInt()
-                                // 只在跨百分点时刷新一次，避免每 8KB 发一次状态
                                 if (percent != lastPercent) {
+                                    val now = System.currentTimeMillis()
+                                    val elapsed = now - sampleStart
+                                    if (elapsed >= 400) {
+                                        // 太快时样本太短会抖，至少间隔 400ms 才刷新速度
+                                        speedBps = sampleBytes * 1000 / elapsed
+                                        sampleBytes = 0
+                                        sampleStart = now
+                                    }
                                     lastPercent = percent
-                                    _state.value = DownloadState.Progress(percent, read, total)
+                                    _state.value = DownloadState.Progress(percent, read, total, speedBps)
                                 }
                             }
                         }
@@ -143,18 +182,28 @@ object UpdateDownloader {
 
                 if (total > 0 && out.length() < total) throw IllegalStateException("下载不完整")
 
+                ensureActive() // 取消瞬间不再覆盖为 Done
                 _state.value = DownloadState.Done(out, release.tagName)
                 withContext(Dispatchers.Main) {
                     Toast.makeText(appContext, appContext.getString(com.xm.habit.R.string.update_done_installed), Toast.LENGTH_LONG).show()
                 }
                 // 下载完直接进安装流程；缺授权时 install 内部会跳系统设置页
                 install(appContext, out)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // 用户取消：删掉半成品，状态已由 cancel() 置回 Idle，不当成失败
+                out.delete()
+                throw e
             } catch (e: Exception) {
                 // 只清下载阶段的半成品；安装阶段失败时 APK 已完整，保留给「重新安装」
                 if (_state.value !is DownloadState.Done) out.delete()
                 _state.value = DownloadState.Failed(e.message ?: "")
-            } finally {
-                runCatching { conn?.disconnect() }
+                } finally {
+                    // 只有还是当前任务时才清引用：否则「取消→立刻重新下载」后，
+                    // 旧协程迟到的 finally 会把新任务的 job 抹掉，cancel 从此失效
+                    val self = coroutineContext.job
+                    if (activeJob === self) activeJob = null
+                    runCatching { conn?.disconnect() }
+                }
             }
         }
     }
@@ -174,6 +223,11 @@ object UpdateDownloader {
                 Uri.parse("package:${context.packageName}")
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { context.startActivity(intent) }
+            return false
+        }
+        if (!file.exists()) {
+            // Done 引用的 APK 可能被新一轮下载的清理删掉：直接给可读提示而不是抛异常
+            _state.value = DownloadState.Failed("安装包已被清理，请重新下载")
             return false
         }
         val installer = context.packageManager.packageInstaller

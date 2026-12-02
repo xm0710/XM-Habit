@@ -285,6 +285,14 @@
     <string name="star_on_github">去 Star</string>
     <string name="share_link">分享链接</string>
     <string name="no_browser">没有找到可以打开链接的应用</string>
+    <string name="update_manager">更新管理</string>
+    <string name="update_app_body">App 本体</string>
+    <string name="update_current_version">当前版本 %1$s</string>
+    <string name="update_preview_title">更新内容预告</string>
+    <string name="update_source">下载源</string>
+    <string name="update_source_github">GitHub（内置锁定）</string>
+    <string name="update_downloading_state">应用下载中 %1$d%%</string>
+    <string name="update_cancel">取消下载</string>
     <string name="widgets_count">%1$d 种</string>
     <string name="habits_count">%1$d 个</string>
     <string name="language_note">其他语言会在翻译完成后开放，不放空选项。</string>
