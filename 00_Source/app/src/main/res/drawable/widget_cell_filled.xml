@@ -2,6 +2,6 @@
 <!-- 完成格：圆角实心。颜色由 setColorFilter 覆盖（习惯色）。 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <corners android:radius="6dp" />
+    <corners android:radius="8dp" />
     <solid android:color="#FFFFFFFF" />
 </shape>

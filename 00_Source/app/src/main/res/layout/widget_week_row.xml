@@ -1,0 +1,270 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  一个习惯行：上面一行是名称 + 本周进度，下面一行是 7 个等宽格子。
+
+  ⚠️ 为什么 7 个格子要写死在 XML 里，而不是代码 addView：
+  RemoteViews.addView 添加的子视图，LayoutParams 会在 ViewGroup.addViewInner 里
+  被 checkLayoutParams 重建（FrameLayout.LayoutParams → LinearLayout.LayoutParams），
+  layout_weight 直接丢失 —— 格子会全挤成 0 宽或固定宽。所以均分宽度只能靠 XML 里的
+  weight，代码只负责按 id 改文字和颜色。
+
+  ⚠️ 只用 RemoteViews 白名单内的 View：LinearLayout / FrameLayout / TextView / ImageView。
+  加 ScrollView、View、Space 会让桌面 inflate 失败。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="2dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/name"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingTop="3dp"
+        android:paddingBottom="3dp">
+
+        <FrameLayout
+            android:id="@+id/c1_root"
+            android:layout_width="0dp"
+            android:layout_height="26dp"
+            android:layout_marginEnd="3dp"
+            android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/c1_fill"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_cell_filled" />
+
+            <ImageView
+                android:id="@+id/c1_stroke"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_cell_outline" />
+
+            <TextView
+                android:id="@+id/c1_mark"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:textSize="11sp" />
+        </FrameLayout>
+        <FrameLayout
+            android:id="@+id/c2_root"
+            android:layout_width="0dp"
+            android:layout_height="26dp"
+            android:layout_marginEnd="3dp"
+            android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/c2_fill"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_cell_filled" />
+
+            <ImageView
+                android:id="@+id/c2_stroke"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_cell_outline" />
+
+            <TextView
+                android:id="@+id/c2_mark"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:textSize="11sp" />
+        </FrameLayout>
+        <FrameLayout
+            android:id="@+id/c3_root"
+            android:layout_width="0dp"
+            android:layout_height="26dp"
+            android:layout_marginEnd="3dp"
+            android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/c3_fill"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_cell_filled" />
+
+            <ImageView
+                android:id="@+id/c3_stroke"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_cell_outline" />
+
+            <TextView
+                android:id="@+id/c3_mark"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:textSize="11sp" />
+        </FrameLayout>
+        <FrameLayout
+            android:id="@+id/c4_root"
+            android:layout_width="0dp"
+            android:layout_height="26dp"
+            android:layout_marginEnd="3dp"
+            android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/c4_fill"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_cell_filled" />
+
+            <ImageView
+                android:id="@+id/c4_stroke"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_cell_outline" />
+
+            <TextView
+                android:id="@+id/c4_mark"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:textSize="11sp" />
+        </FrameLayout>
+        <FrameLayout
+            android:id="@+id/c5_root"
+            android:layout_width="0dp"
+            android:layout_height="26dp"
+            android:layout_marginEnd="3dp"
+            android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/c5_fill"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_cell_filled" />
+
+            <ImageView
+                android:id="@+id/c5_stroke"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_cell_outline" />
+
+            <TextView
+                android:id="@+id/c5_mark"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:textSize="11sp" />
+        </FrameLayout>
+        <FrameLayout
+            android:id="@+id/c6_root"
+            android:layout_width="0dp"
+            android:layout_height="26dp"
+            android:layout_marginEnd="3dp"
+            android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/c6_fill"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_cell_filled" />
+
+            <ImageView
+                android:id="@+id/c6_stroke"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_cell_outline" />
+
+            <TextView
+                android:id="@+id/c6_mark"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:textSize="11sp" />
+        </FrameLayout>
+        <FrameLayout
+            android:id="@+id/c7_root"
+            android:layout_width="0dp"
+            android:layout_height="26dp"
+            android:layout_marginEnd="3dp"
+            android:layout_weight="1">
+
+            <ImageView
+                android:id="@+id/c7_fill"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_cell_filled" />
+
+            <ImageView
+                android:id="@+id/c7_stroke"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_cell_outline" />
+
+            <TextView
+                android:id="@+id/c7_mark"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:textSize="11sp" />
+        </FrameLayout>
+    </LinearLayout>
+</LinearLayout>

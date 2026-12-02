@@ -154,7 +154,53 @@ class WidgetLayoutGuardTest {
     }
 
     @Test
-    fun `widget kit still avoids bitmaps`() {
+    fun `week header stays column aligned with the cell row`() {
+        // 表头写在 widget_week.xml，格子写在 widget_week_row.xml —— 两处独立的
+        // weight + marginEnd。任何一处单独改动都会让表头相对格子逐列偏移。
+        val head = File(moduleRoot, "src/main/res/layout/widget_week.xml").readText()
+        val row = File(moduleRoot, "src/main/res/layout/widget_week_row.xml").readText()
+
+        val headLabels = Regex("@\\+id/h[1-7]\"").findAll(head).count()
+        val cells = Regex("@\\+id/c[1-7]_root\"").findAll(row).count()
+        assertTrue("表头应有 7 个标签，实际 $headLabels", headLabels == 7)
+        assertTrue("格子应有 7 个，实际 $cells", cells == 7)
+
+        val gap = "android:layout_marginEnd=\"3dp\""
+        assertTrue("表头标签间距必须是 3dp", head.contains(gap))
+        assertTrue("格子间距必须是 3dp（与表头一致）", row.contains(gap))
+        assertTrue("表头标签要 weight 均分", Regex("android:layout_weight=\"1\"").findAll(head).count() >= 7)
+    }
+
+    @Test
+    fun `collection row clicks go through template and fill in intent`() {
+        // ListView 的 item 会复用，直接 setOnClickPendingIntent 会让 view id 互相覆盖，
+        // 表现是「只有部分格子能点」或「点了打错的习惯」。
+        val kit = src("widget/WidgetKit.kt")
+        assertTrue("模板 PendingIntent 必须 FLAG_MUTABLE，否则收不到 fillIn", kit.contains("PendingIntent.FLAG_MUTABLE"))
+        assertTrue("每格用 fillInIntent 传数据", kit.contains("setOnClickFillInIntent"))
+
+        val week = src("widget/WeekWidgetProvider.kt")
+        assertTrue("列表必须挂点击模板", week.contains("setPendingIntentTemplate"))
+
+        val factory = src("widget/WeekWidgetService.kt")
+        assertFalse("item 内不得直接绑 PendingIntent", factory.contains("rv.setOnClickPendingIntent("))
+    }
+
+    @Test
+    fun `week list service is declared so the launcher can bind it`() {
+        val manifest = File(moduleRoot, "src/main/AndroidManifest.xml").readText()
+        assertTrue("必须声明 WeekWidgetService", manifest.contains("WeekWidgetService"))
+        // 桌面进程自己 bindService，exported=false 会绑不上，列表直接空白
+        assertTrue(
+            "RemoteViewsService 必须 exported=true",
+            Regex("WeekWidgetService[\\s\\S]{0,200}?android:exported=\"true\"").containsMatchIn(manifest)
+        )
+        // 安全性靠这个权限兜底（signature|privileged，只有系统应用持有）
+        assertTrue("必须用 BIND_REMOTEVIEWS 保护", manifest.contains("android.permission.BIND_REMOTEVIEWS"))
+    }
+
+    @Test
+    fun `week kit still avoids bitmaps`() {
         val kit = src("widget/WidgetKit.kt")
         // 回归守卫：位图会让 RemoteViews 超过 Binder 的 1MB 事务上限
         assertFalse("不得传位图", kit.contains("setImageViewBitmap"))

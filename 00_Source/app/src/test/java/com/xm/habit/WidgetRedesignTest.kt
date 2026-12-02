@@ -1,5 +1,6 @@
 package com.xm.habit
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,11 +30,23 @@ class WidgetRedesignTest {
     @Test
     fun `week widget binds every cell to its own check in`() {
         val week = src("widget/WeekWidgetProvider.kt")
-        assertTrue("每个格子绑定自己的习惯+日期", week.contains("WidgetKit.checkIn(context, habit.id, date.toString())"))
-        assertTrue("完成格", week.contains("WidgetKit.doneCell("))
-        assertTrue("未完成格", week.contains("WidgetKit.emptyCell("))
+        val factory = src("widget/WeekWidgetService.kt")
+        assertTrue("列表走 RemoteViewsService", week.contains("setRemoteAdapter(R.id.habit_list"))
+        assertTrue(
+            "每个格子填自己的习惯+日期",
+            factory.contains("WidgetKit.fillInCell(rv, i, row.habitId, row.dates[i])")
+        )
+        assertTrue("按索引逐格绘制", factory.contains("WidgetKit.paintDay("))
         assertFalse("根布局不再整块绑打开 App", week.contains("setOnClickPendingIntent(R.id.widget_root"))
-        assertTrue("顶栏统一走 WidgetKit", week.contains("WidgetKit.topBar("))
+        assertTrue("顶栏是周进度点", week.contains("WidgetKit.paintDots("))
+        // collection 里不能用 setOnClickPendingIntent，必须模板 + fillInIntent
+        assertTrue("列表点击走模板", week.contains("setPendingIntentTemplate"))
+        // 回归守卫：格子必须预置在行布局里靠 weight 均分。
+        // 动态 addView 会丢 layout_weight，格子退回固定小方块，两侧一大片留白。
+        assertTrue("格子来自预置行布局", factory.contains("R.layout.widget_week_row"))
+        val row = res("layout/widget_week_row.xml")
+        assertEquals("名称 + 7 个格子都靠 weight=1 均分", 8, Regex("android:layout_weight=\"1\"").findAll(row).count())
+        assertTrue("7 个格子都在", row.contains("@+id/c7_root"))
     }
 
     @Test
@@ -89,8 +102,8 @@ class WidgetRedesignTest {
     @Test
     fun `cell layout is a uniform square`() {
         val cell = res("layout/widget_cell.xml")
-        assertTrue("宽度 22dp", cell.contains("android:layout_width=\"22dp\""))
-        assertTrue("高度 22dp", cell.contains("android:layout_height=\"22dp\""))
+        assertTrue("宽度 30dp", cell.contains("android:layout_width=\"30dp\""))
+        assertTrue("高度 30dp", cell.contains("android:layout_height=\"30dp\""))
         assertTrue("实心底图控件", cell.contains("@+id/cell_fill"))
         assertTrue("描边图层控件", cell.contains("@+id/cell_stroke"))
         assertTrue("标记文字控件", cell.contains("@+id/cell_mark"))
@@ -109,7 +122,7 @@ class WidgetRedesignTest {
         // 尺寸按新布局实测：14dp padding + 20dp 顶栏 + 行高 26dp
         assertTrue("Today 高度适配 5 行", today.contains("android:minHeight=\"180dp\""))
         assertTrue("Today 宽度容纳名称+计数+格子", today.contains("android:minWidth=\"260dp\""))
-        assertTrue("Week 高度适配表头+4 行", week.contains("android:minHeight=\"190dp\""))
+        assertTrue("Week 高度适配表头 + 3 个两行制习惯", week.contains("android:minHeight=\"210dp\""))
         assertTrue("Week 宽度容纳 7 格不挤压习惯名", week.contains("android:minWidth=\"300dp\""))
     }
 }

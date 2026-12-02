@@ -79,19 +79,29 @@ class HabitWidgetProvider : AppWidgetProvider() {
             rv.setOnClickPendingIntent(R.id.subtitle, cycle)
             rv.setOnClickPendingIntent(R.id.title, WidgetKit.openApp(context))
 
-            // —— 本周 7 格 ——
-            rv.removeAllViews(R.id.week_row)
-            dates.forEach { date ->
+            // —— 本周 7 格：整行预置在 widget_cell_row.xml 里靠 weight 均分宽度 ——
+            // 不能逐个 addView：那样 LayoutParams 会被重建、weight 丢失，格子只能固定 22dp
+            val cells = RemoteViews(context.packageName, R.layout.widget_cell_row)
+            val tint = WidgetKit.habitTint(habit.color, skin)
+            dates.forEachIndexed { i, date ->
                 val key = habit.id to date.toString()
-                val count = counts[key] ?: 0
-                val click = WidgetKit.checkIn(context, habit.id, date.toString())
-                val cell = when {
-                    key in skips -> WidgetKit.skippedCell(context, skin, click)
-                    count <= 0 -> WidgetKit.emptyCell(context, skin, date.toString() == today, click)
-                    else -> WidgetKit.doneCell(context, skin, WidgetKit.habitTint(habit.color, skin), "✓", click)
-                }
-                rv.addView(R.id.week_row, cell)
+                WidgetKit.paintDay(
+                    rv = cells,
+                    index = i,
+                    skin = skin,
+                    tint = tint,
+                    count = counts[key] ?: 0,
+                    skipped = key in skips,
+                    isToday = date.toString() == today,
+                    showCount = repo.prefs.showCountOnWidget
+                )
+                WidgetKit.clickCell(
+                    cells, i,
+                    WidgetKit.checkIn(context, habit.id, date.toString())
+                )
             }
+            rv.removeAllViews(R.id.week_row)
+            rv.addView(R.id.week_row, cells)
 
             // —— 今日大按钮 ——
             val done = todayCount > 0

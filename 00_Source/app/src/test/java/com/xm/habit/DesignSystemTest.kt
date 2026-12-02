@@ -109,11 +109,10 @@ class DesignSystemTest {
     // ---------- 小组件 ----------
 
     @Test
-    fun `widget top bar opens app and list is height capped`() {
+    fun `widget week list scrolls through a collection and today is capped`() {
         val weekLayout = res("layout/widget_week.xml")
         val todayLayout = res("layout/widget_today.xml")
         assertTrue("顶栏存在", weekLayout.contains("android:id=\"@+id/top_bar\""))
-        assertTrue("列表容器存在", weekLayout.contains("android:id=\"@+id/list_container\""))
         // ScrollView 不在 RemoteViews 的 @RemoteView 白名单，用它桌面会 inflate 失败
         assertFalse("周组件不得用 ScrollView", weekLayout.contains("<ScrollView"))
         assertFalse("今日组件不得用 ScrollView", todayLayout.contains("<ScrollView"))
@@ -123,14 +122,19 @@ class DesignSystemTest {
 
         val week = src("widget/WeekWidgetProvider.kt")
         val today = src("widget/TodayWidgetProvider.kt")
-        assertTrue("周组件用统一顶栏", week.contains("WidgetKit.topBar("))
+        assertTrue("周组件顶栏是周进度点", week.contains("WidgetKit.paintDots("))
         assertTrue("今日组件用统一顶栏", today.contains("WidgetKit.topBar("))
-        assertTrue("周组件往列表容器里加行", week.contains("rv.addView(R.id.list_container, row)"))
+
+        // 周组件要能滚 → 只能是 collection（ListView + RemoteViewsService），这是唯一官方机制
+        assertTrue("周组件列表是 ListView", weekLayout.contains("<ListView"))
+        assertTrue("周组件挂远程适配器", week.contains("setRemoteAdapter(R.id.habit_list"))
+        val svc = src("widget/WeekWidgetService.kt")
+        assertTrue("数据源实现 RemoteViewsFactory", svc.contains("RemoteViewsService.RemoteViewsFactory"))
+        assertTrue("列表项复用一行布局", svc.contains("R.layout.widget_week_row"))
+
+        // 今日组件不滚，按实测高度裁剪行数
         assertTrue("今日组件往列表容器里加行", today.contains("rv.addView(R.id.list_container, row)"))
-        // 不能滚动，就必须按实测高度裁剪行数
-        assertTrue("周组件按可见高度裁剪行数", week.contains("WidgetKit.visibleRows("))
         assertTrue("今日组件按可见高度裁剪行数", today.contains("WidgetKit.visibleRows("))
-        assertTrue("拉伸组件后要重算行数", week.contains("onAppWidgetOptionsChanged"))
         assertTrue("拉伸组件后要重算行数", today.contains("onAppWidgetOptionsChanged"))
     }
 

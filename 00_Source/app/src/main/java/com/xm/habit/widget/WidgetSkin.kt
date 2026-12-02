@@ -52,8 +52,10 @@ data class WidgetSkin(
                 subtitle = muted,
                 body = on,
                 accent = accent,
-                cellStroke = mix(bg, on, 0.22f),
-                cellFill = mix(bg, on, 0.04f),
+                // 空格只靠底色区分，不再每个都描边（描边堆满会显脏、浅色主题还看不见）；
+                // 7% 混合 ≈ 白底上的 #F2EFEA，足够看清格子边界又不抢戏
+                cellStroke = mix(bg, on, 0.20f),
+                cellFill = mix(bg, on, 0.07f),
                 cellMarkOff = muted,
                 // widgetCheck 在浅色主题是白、深色主题是墨，正好是"实心格上的前景色"
                 cellMarkOn = p.widgetCheck.toArgb(),

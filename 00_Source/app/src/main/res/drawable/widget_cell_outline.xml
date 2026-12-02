@@ -2,7 +2,7 @@
 <!-- 未完成格：圆角描边。描边色由 setColorFilter 覆盖，必须能从卡片底上分辨出来。 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <corners android:radius="6dp" />
+    <corners android:radius="8dp" />
     <solid android:color="@android:color/transparent" />
     <stroke android:width="1.5dp" android:color="#33000000" />
 </shape>

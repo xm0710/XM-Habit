@@ -3,6 +3,8 @@ package com.xm.habit.widget
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.widget.RemoteViews
 import com.xm.habit.R
@@ -11,14 +13,19 @@ import com.xm.habit.util.WeekUtils
 import java.time.LocalDate
 
 /**
- * 本周组件：习惯名 + 7 个可点击格子 + 「已完成/目标」。
+ * 本周组件：顶栏 7 个进度点 + 星期表头（固定）+ 可上下滚动的习惯列表。
  *
- * 结构：圆角卡片 → 顶栏（点击进 App）→ 固定表头 → 网格。
+ * 三条关键约束（都是踩坑换来的，别轻易改）：
  *
- * 网格**不能滚动** —— ScrollView 不在 RemoteViews 的 @RemoteView 白名单里，
- * 桌面进程 inflate 会抛 InflateException，用户看到「载入窗口小部件时出现问题」。
- * （v1.16.0 beta 4/5 就是这个原因，当时误判成位图超限，白改了两轮。）
- * 所以按组件实际高度只渲染放得下的行数，把组件拉高就能看到更多习惯。
+ * 1. **列表必须走 ListView + [WeekWidgetService]**。RemoteViews 里能滚的只有
+ *    collection 类；`ScrollView` 不在 `@RemoteView` 白名单，桌面进程 inflate 会抛
+ *    InflateException 并显示「载入窗口小部件时出现问题」，而 App 侧完全无感 ——
+ *    这是 v1.16.0 beta 4/5 加载失败的真因。
+ *
+ * 2. **7 个格子预置在 `widget_week_row.xml` 里靠 weight 均分**。动态 `addView` 会丢
+ *    `layout_weight`，格子只能固定 22dp，两侧留一大片空白。
+ *
+ * 3. **列表点击走 fillInIntent**，不能用 `setOnClickPendingIntent`（item 复用会互相覆盖）。
  */
 class WeekWidgetProvider : AppWidgetProvider() {
 
@@ -29,12 +36,12 @@ class WeekWidgetProvider : AppWidgetProvider() {
             if (repo == null) {
                 manager.updateAppWidget(id, WidgetKit.fallback(context, msg))
             } else {
-                WidgetKit.update(context, manager, id, "week") { build(context, repo, id) }
+                WidgetKit.update(context, manager, id, "week", checkInflate = false) { build(context, repo, id) }
             }
         }
     }
 
-    /** 用户拉伸组件后行数要重算，否则不是留白就是溢出被裁。 */
+    /** 拉伸组件只影响可见行数，ListView 自己处理，但顶栏要按新尺寸刷新一次。 */
     override fun onAppWidgetOptionsChanged(
         context: Context,
         manager: AppWidgetManager,
@@ -42,117 +49,84 @@ class WeekWidgetProvider : AppWidgetProvider() {
         newOptions: Bundle
     ) {
         val repo = runCatching { Repository(context) }.getOrNull() ?: return
-        WidgetKit.update(context, manager, widgetId, "week") { build(context, repo, widgetId) }
+        WidgetKit.update(context, manager, widgetId, "week", checkInflate = false) { build(context, repo, widgetId) }
     }
 
     companion object {
-        /** 内边距 14×2 + 顶栏 26（20 文字 + 6 间距）+ 表头 20（18 文字 + 2 间距） */
-        private const val RESERVED_DP = 74
-
-        /** 行高：格子 22dp + 行间距 4dp */
-        private const val ROW_DP = 26
-
-        /** 拿不到组件实测高度时的默认值，对应 widget_week_info.xml 的 minHeight */
-        private const val FALLBACK_HEIGHT_DP = 190
-
-        /** 硬上限：再高也不渲染更多行，避免 Binder 事务被撑爆 */
-        private const val MAX_ROWS = 10
-
         fun build(context: Context, repo: Repository, widgetId: Int): RemoteViews {
+            // 含 ListView 的布局不做完整 apply 自检（setRemoteAdapter 会去 bindService），
+            // 只验布局本身能否被 RemoteViews 接受 —— ScrollView 这类非白名单 View 在这里就会炸
+            WidgetKit.checkLayout(context, R.layout.widget_week)?.let { throw it }
+            WidgetKit.checkLayout(context, R.layout.widget_week_row)?.let { throw it }
+
             val skin = WidgetKit.skin(repo)
             val rv = WidgetKit.shell(context, R.layout.widget_week, skin)
-
             val start = WeekUtils.weekStart(repo.prefs.weekStart)
             val dates = WidgetData.weekDates(start)
-            val today = LocalDate.now().toString()
+
+            fillTopBar(context, rv, repo, skin, dates)
+
+            // 星期表头（固定不滚，与列表行的格子同构所以天然对齐）
+            val labels = WeekUtils.labels(start)
+            val todayIndex = dates.indexOfFirst { it.toString() == LocalDate.now().toString() }
+            WidgetKit.paintHead(rv, labels, todayIndex, skin)
+
+            // 习惯列表：交给 RemoteViewsService，表头保持固定
+            val svc = Intent(context, WeekWidgetService::class.java).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                // data 必须每个组件实例都不同，否则多个实例会共用同一个 adapter 串数据
+                data = Uri.parse("xmhabit://week/$widgetId")
+            }
+            rv.setRemoteAdapter(R.id.habit_list, svc)
+            rv.setEmptyView(R.id.habit_list, R.id.empty)
+            rv.setPendingIntentTemplate(R.id.habit_list, WidgetKit.checkInTemplate(context))
+            rv.setTextViewText(R.id.empty, context.getString(R.string.widget_add_habit_hint))
+            rv.setTextColor(R.id.empty, skin.subtitle)
+            return rv
+        }
+
+        /**
+         * 只含顶栏的版本，给打卡后的局部刷新用。
+         *
+         * 打卡后如果整块重建 RemoteViews，ListView 会滚回顶部 —— 点了第 5 行的格子
+         * 结果列表跳回第一行，很难受。所以顶栏走 partiallyUpdateAppWidget，
+         * 列表走 notifyAppWidgetViewDataChanged，滚动位置能保住。
+         */
+        fun buildTopBar(context: Context, repo: Repository): RemoteViews {
+            val skin = WidgetKit.skin(repo)
+            val rv = RemoteViews(context.packageName, R.layout.widget_week)
+            val start = WeekUtils.weekStart(repo.prefs.weekStart)
+            fillTopBar(context, rv, repo, skin, WidgetData.weekDates(start))
+            return rv
+        }
+
+        private fun fillTopBar(
+            context: Context,
+            rv: RemoteViews,
+            repo: Repository,
+            skin: WidgetSkin,
+            dates: List<LocalDate>
+        ) {
             val counts = WidgetData.weekCounts(repo, dates)
             val skips = WidgetData.weekSkips(repo, dates)
+            val habits = repo.habits(false)
 
-            val rows = WidgetKit.visibleRows(
-                context, widgetId, RESERVED_DP, ROW_DP, FALLBACK_HEIGHT_DP
-            ).coerceAtMost(MAX_ROWS)
-            val all = repo.habits(false)
-            val habits = all.take(rows)
+            // 7 个进度点：这天有任意打卡就实心
+            val dots = BooleanArray(7) { i ->
+                val day = dates[i].toString()
+                counts.any { (key, value) -> key.second == day && value > 0 }
+            }
+            WidgetKit.paintDots(rv, dots, skin)
 
             val reached = habits.count {
                 WidgetData.weekDoneDays(it, dates, counts, skips) >= it.weeklyGoal
             }
-            WidgetKit.topBar(
-                rv, context, skin,
-                context.getString(R.string.tab_week),
+            rv.setTextViewText(
+                R.id.subtitle,
                 "${WidgetData.rangeText(dates)} · $reached/${habits.size}"
             )
-
-            // —— 表头：名称占位（weight=1）+ 7 个与格子等宽的星期标签 + 计数占位 ——
-            rv.removeAllViews(R.id.head_row)
-            val head = WidgetKit.rowAnchor(context, "", 10f, skin.subtitle)
-            val labels = WeekUtils.labels(start)
-            dates.forEachIndexed { i, d ->
-                val isToday = d.toString() == today
-                head.addView(
-                    R.id.row,
-                    WidgetKit.dayLabel(
-                        context,
-                        labels.getOrElse(i) { "" }.take(2),
-                        if (isToday) skin.accent else skin.subtitle
-                    )
-                )
-            }
-            head.addView(R.id.row, WidgetKit.spacer(context))
-            rv.addView(R.id.head_row, head)
-
-            // —— 网格 ——
-            rv.removeAllViews(R.id.list_container)
-            if (habits.isEmpty()) {
-                rv.addView(
-                    R.id.list_container,
-                    WidgetKit.emptyHint(context, skin, context.getString(R.string.widget_add_habit_hint))
-                )
-                return rv
-            }
-
-            habits.forEach { habit ->
-                val row = WidgetKit.rowAnchor(context, (habit.icon ?: "") + habit.name, 12f, skin.body)
-                dates.forEach { date ->
-                    val key = habit.id to date.toString()
-                    val count = counts[key] ?: 0
-                    val skipped = key in skips
-                    val isToday = date.toString() == today
-                    val click = WidgetKit.checkIn(context, habit.id, date.toString())
-                    val cell = when {
-                        skipped -> WidgetKit.skippedCell(context, skin, click)
-                        count <= 0 -> WidgetKit.emptyCell(context, skin, isToday, click)
-                        count > 1 && repo.prefs.showCountOnWidget -> WidgetKit.doneCell(
-                            context, skin, WidgetKit.habitTint(habit.color, skin), count.toString(), click
-                        )
-                        else -> WidgetKit.doneCell(
-                            context, skin, WidgetKit.habitTint(habit.color, skin), "✓", click
-                        )
-                    }
-                    row.addView(R.id.row, cell)
-                }
-                row.addView(
-                    R.id.row,
-                    WidgetKit.countText(
-                        context,
-                        "${WidgetData.weekDoneDays(habit, dates, counts, skips)}/${habit.weeklyGoal}",
-                        skin.subtitle
-                    )
-                )
-                rv.addView(R.id.list_container, row)
-            }
-
-            // 放不下的行给一句提示，别让用户以为习惯丢了
-            if (all.size > habits.size) {
-                rv.addView(
-                    R.id.list_container,
-                    WidgetKit.emptyHint(
-                        context, skin,
-                        context.getString(R.string.widget_more_habits, all.size - habits.size)
-                    )
-                )
-            }
-            return rv
+            rv.setTextColor(R.id.subtitle, skin.subtitle)
+            rv.setOnClickPendingIntent(R.id.top_bar, WidgetKit.openApp(context))
         }
     }
 }

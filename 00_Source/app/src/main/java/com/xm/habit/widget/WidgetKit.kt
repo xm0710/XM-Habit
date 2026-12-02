@@ -60,8 +60,8 @@ object WidgetKit {
     /** 建一个组件视图并染好卡片底色与描边。 */
     fun shell(ctx: Context, layout: Int, skin: WidgetSkin): RemoteViews =
         RemoteViews(ctx.packageName, layout).apply {
-            setColorLayer(R.id.card_bg, skin.card)
-            setColorLayer(R.id.card_stroke, skin.cardStroke)
+            setColorLayer(this, R.id.card_bg, skin.card)
+            setColorLayer(this, R.id.card_stroke, skin.cardStroke)
         }
 
     /** 顶栏：左标题、右副标题，整条点击进 App。 */
@@ -80,15 +80,120 @@ object WidgetKit {
         rv.setOnClickPendingIntent(R.id.top_bar, click ?: openApp(ctx))
     }
 
-    /** 给某个 ImageView 的圆角 drawable 染色；null 表示隐藏但保留占位。 */
-    private fun RemoteViews.setColorLayer(viewId: Int, color: Int?) {
+    /**
+     * 给某个 ImageView 的圆角 drawable 染色；null 表示隐藏但保留占位。
+     *
+     * 做成普通函数而不是 RemoteViews 的扩展函数，是因为「预置 7 格」的行布局
+     * 需要外部按 id 逐个上色，而 object 内的成员扩展函数外部调不到。
+     */
+    fun setColorLayer(rv: RemoteViews, viewId: Int, color: Int?) {
         if (color == null) {
-            setViewVisibility(viewId, View.INVISIBLE)
+            rv.setViewVisibility(viewId, View.INVISIBLE)
             return
         }
-        setViewVisibility(viewId, View.VISIBLE)
+        rv.setViewVisibility(viewId, View.VISIBLE)
         // setColorFilter(int) 只对 ImageView 生效；圆角形状由 drawable 保留
-        setInt(viewId, "setColorFilter", color)
+        rv.setInt(viewId, "setColorFilter", color)
+    }
+
+    // ---------- 预置网格：7 个格子写在行布局里，靠 weight 均分 ----------
+
+    /**
+     * 7 个格子的控件 id，顺序 = 周一..周日。
+     *
+     * 为什么要预置而不是动态 addView：RemoteViews 添加子视图时会重建 LayoutParams，
+     * `layout_weight`（存在 LinearLayout.LayoutParams 里）会丢失，
+     * 格子会全挤成 0 宽或固定宽 —— 这就是上一版格子只有 22dp、两侧大片留白的原因。
+     */
+    private val CELL_ROOT = intArrayOf(
+        R.id.c1_root, R.id.c2_root, R.id.c3_root, R.id.c4_root,
+        R.id.c5_root, R.id.c6_root, R.id.c7_root
+    )
+    private val CELL_FILL = intArrayOf(
+        R.id.c1_fill, R.id.c2_fill, R.id.c3_fill, R.id.c4_fill,
+        R.id.c5_fill, R.id.c6_fill, R.id.c7_fill
+    )
+    private val CELL_STROKE = intArrayOf(
+        R.id.c1_stroke, R.id.c2_stroke, R.id.c3_stroke, R.id.c4_stroke,
+        R.id.c5_stroke, R.id.c6_stroke, R.id.c7_stroke
+    )
+    private val CELL_MARK = intArrayOf(
+        R.id.c1_mark, R.id.c2_mark, R.id.c3_mark, R.id.c4_mark,
+        R.id.c5_mark, R.id.c6_mark, R.id.c7_mark
+    )
+    private val HEAD_LABEL = intArrayOf(
+        R.id.h1, R.id.h2, R.id.h3, R.id.h4, R.id.h5, R.id.h6, R.id.h7
+    )
+    private val DOT = intArrayOf(
+        R.id.d1, R.id.d2, R.id.d3, R.id.d4, R.id.d5, R.id.d6, R.id.d7
+    )
+
+    /** 给第 index 格（0 = 周一）写标记并上色。 */
+    fun paintCell(
+        rv: RemoteViews,
+        index: Int,
+        mark: String,
+        markColor: Int,
+        fill: Int?,
+        stroke: Int?
+    ) {
+        val i = index.coerceIn(0, 6)
+        rv.setTextViewText(CELL_MARK[i], mark)
+        rv.setTextColor(CELL_MARK[i], markColor)
+        setColorLayer(rv, CELL_FILL[i], fill)
+        setColorLayer(rv, CELL_STROKE[i], stroke)
+    }
+
+    /**
+     * 按状态直接画一格。配色口径：
+     * - 跳过：无底色 + 中性描边 + 短横
+     * - 未完成：浅底色，**只有今天才加主色描边**（空格靠底色区分，不靠描边堆满天）
+     * - 已完成：习惯色实心 + 前景勾（多量时显示次数）
+     */
+    fun paintDay(
+        rv: RemoteViews,
+        index: Int,
+        skin: WidgetSkin,
+        tint: Int,
+        count: Int,
+        skipped: Boolean,
+        isToday: Boolean,
+        showCount: Boolean
+    ) {
+        when {
+            skipped -> paintCell(rv, index, "–", skin.cellMarkOff, null, skin.cellStroke)
+            count <= 0 -> paintCell(
+                rv, index, "", skin.cellMarkOff, skin.cellFill,
+                if (isToday) skin.accent else null
+            )
+            count > 1 && showCount -> paintCell(rv, index, count.toString(), skin.cellMarkOn, tint, null)
+            else -> paintCell(rv, index, "✓", skin.cellMarkOn, tint, null)
+        }
+    }
+
+    /** 给第 index 格绑定点击（整格可点，不打开 App）。 */
+    fun clickCell(rv: RemoteViews, index: Int, pi: PendingIntent) {
+        rv.setOnClickPendingIntent(CELL_ROOT[index.coerceIn(0, 6)], pi)
+    }
+
+    /** 星期表头，与格子行同构所以天然对齐；今天用主色突出。 */
+    fun paintHead(rv: RemoteViews, labels: List<String>, todayIndex: Int, skin: WidgetSkin) {
+        for (i in 0..6) {
+            rv.setTextViewText(HEAD_LABEL[i], labels.getOrElse(i) { "" }.take(2))
+            rv.setTextColor(HEAD_LABEL[i], if (i == todayIndex) skin.accent else skin.subtitle)
+        }
+    }
+
+    /** 周进度点：7 个点对应周一到周日，这天有任意打卡就实心。 */
+    fun paintDots(rv: RemoteViews, done: BooleanArray, skin: WidgetSkin) {
+        for (i in 0..6) {
+            val filled = done.getOrElse(i) { false }
+            rv.setImageViewResource(
+                DOT[i],
+                if (filled) R.drawable.widget_dot_filled else R.drawable.widget_dot_outline
+            )
+            rv.setInt(DOT[i], "setColorFilter", if (filled) skin.accent else skin.cellStroke)
+        }
     }
 
     // ---------- 格子 ----------
@@ -111,14 +216,17 @@ object WidgetKit {
         setTextViewText(R.id.cell_mark, mark)
         setTextColor(R.id.cell_mark, markColor)
         setTextViewTextSize(R.id.cell_mark, TypedValue.COMPLEX_UNIT_SP, 12f)
-        setColorLayer(R.id.cell_fill, fill)
-        setColorLayer(R.id.cell_stroke, stroke)
+        setColorLayer(this, R.id.cell_fill, fill)
+        setColorLayer(this, R.id.cell_stroke, stroke)
         if (click != null) setOnClickPendingIntent(R.id.cell_root, click)
     }
 
-    /** 未完成格：极淡底 + 中性描边，浅色主题下也能看清轮廓。 */
+    /**
+     * 未完成格：浅底色撑出实体感，只有「今天」才加主色描边。
+     * 早先给每个空格都描边，结果浅色主题下白底 + 淡边几乎看不见，还显得脏。
+     */
     fun emptyCell(ctx: Context, skin: WidgetSkin, isToday: Boolean, click: PendingIntent? = null): RemoteViews =
-        cell(ctx, skin, "", skin.cellMarkOff, skin.cellFill, if (isToday) skin.accent else skin.cellStroke, click)
+        cell(ctx, skin, "", skin.cellMarkOff, skin.cellFill, if (isToday) skin.accent else null, click)
 
     fun doneCell(ctx: Context, skin: WidgetSkin, tint: Int, mark: String = "✓", click: PendingIntent? = null): RemoteViews =
         cell(ctx, skin, mark, skin.cellMarkOn, tint, null, click)
@@ -129,7 +237,7 @@ object WidgetKit {
     /** 热力图小格。 */
     fun heatCell(ctx: Context, color: Int): RemoteViews =
         RemoteViews(ctx.packageName, R.layout.widget_heat_cell).apply {
-            setColorLayer(R.id.heat_bg, color)
+            setColorLayer(this, R.id.heat_bg, color)
         }
 
     /** 表头星期标签，宽度与格子严格一致。 */
@@ -183,13 +291,43 @@ object WidgetKit {
         fill: Int,
         click: PendingIntent
     ): RemoteViews = RemoteViews(ctx.packageName, R.layout.widget_today_bar).apply {
-        setColorLayer(R.id.bar_bg, fill)
+        setColorLayer(this, R.id.bar_bg, fill)
         setTextViewText(R.id.bar_text, text)
         setTextColor(R.id.bar_text, textColor)
         setOnClickPendingIntent(R.id.today_bar, click)
     }
 
     // ---------- 点击动作 ----------
+
+    /**
+     * collection（ListView）里的格子点击：往模板 Intent 里塞习惯和日期。
+     *
+     * ListView 的 item 会被复用，直接 `setOnClickPendingIntent` 会因为 view id 重复
+     * 而互相覆盖，必须由 [checkInTemplate] 提供模板、每个 item 只填差异部分。
+     */
+    fun fillInCell(rv: RemoteViews, index: Int, habitId: String, date: String) {
+        val fillIn = Intent().apply {
+            putExtra(CheckInReceiver.EXTRA_HABIT_ID, habitId)
+            putExtra(CheckInReceiver.EXTRA_DATE, date)
+        }
+        rv.setOnClickFillInIntent(CELL_ROOT[index.coerceIn(0, 6)], fillIn)
+    }
+
+    /**
+     * ListView 的点击模板。
+     *
+     * **必须 FLAG_MUTABLE**：宿主需要把每个 item 的 fillInIntent 合并进模板，
+     * immutable 的 PendingIntent 收不到 fillIn，点了完全没反应。
+     * 安全性由 CheckInReceiver 的 `exported="false"` 保证 —— 外部应用无法伪造这个广播。
+     */
+    fun checkInTemplate(ctx: Context): PendingIntent = PendingIntent.getBroadcast(
+        ctx,
+        0x7701,
+        Intent(ctx, CheckInReceiver::class.java).apply {
+            action = CheckInReceiver.ACTION_CHECK_IN
+        },
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+    )
 
     fun checkIn(ctx: Context, habitId: String, date: String = LocalDate.now().toString()): PendingIntent {
         val intent = Intent(ctx, CheckInReceiver::class.java).apply {
@@ -234,6 +372,18 @@ object WidgetKit {
         runCatching { rv.apply(ctx, FrameLayout(ctx)) }.exceptionOrNull()
 
     /**
+     * 只验证「布局本身」能被 RemoteViews 接受，不带任何 action。
+     *
+     * 给含 collection（ListView）的组件用：完整 [check] 会执行 setRemoteAdapter，
+     * 在自检阶段就去 bindService 建连接，纯属浪费。而布局合法性（ScrollView 这类
+     * 非白名单 View）已经能在这个裸 apply 里被测出来。
+     */
+    fun checkLayout(ctx: Context, layoutId: Int): Throwable? =
+        runCatching {
+            RemoteViews(ctx.packageName, layoutId).apply(ctx, FrameLayout(ctx))
+        }.exceptionOrNull()
+
+    /**
      * 统一更新入口：构建 → inflate 自检 → 三级降级 → 写入桌面。
      *
      * 降级链：业务布局 → 纯文字布局（widget_text）→ 系统布局（android.R.layout）。
@@ -244,11 +394,12 @@ object WidgetKit {
         manager: AppWidgetManager,
         widgetId: Int,
         tag: String,
+        checkInflate: Boolean = true,
         build: () -> RemoteViews
     ) {
         val rv = runCatching(build).fold(
             onSuccess = { candidate ->
-                val err = check(ctx, candidate)
+                val err = if (checkInflate) check(ctx, candidate) else null
                 if (err == null) {
                     candidate
                 } else {

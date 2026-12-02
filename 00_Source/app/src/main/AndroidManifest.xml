@@ -165,6 +165,21 @@
         </receiver>
 
         <receiver android:name=".widget.CheckInReceiver" android:exported="false" />
+
+        <!--
+          本周组件的 ListView 数据源。RemoteViews 里唯一能滚动的机制就是 collection
+          （ListView + RemoteViewsService），ScrollView 不在白名单会直接崩。
+
+          exported 必须为 true：RemoteViewsService 是由 **桌面进程** 自己 bindService
+          绑定的，设成 false（而且 Android 12+ 无 intent-filter 时默认就是 false）
+          桌面绑不上，列表会是空的。
+          安全性由 BIND_REMOTEVIEWS 兜底 —— 它是 signature|privileged 权限，
+          只有系统应用能持有，普通应用绑不进来。
+        -->
+        <service
+            android:name=".widget.WeekWidgetService"
+            android:exported="true"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
         <receiver android:name=".widget.ReminderReceiver" android:exported="false" />
         <receiver android:name=".widget.BootReceiver" android:exported="false">
             <intent-filter>

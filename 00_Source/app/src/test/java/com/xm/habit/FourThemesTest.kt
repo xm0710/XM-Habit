@@ -53,7 +53,7 @@ class FourThemesTest {
         assertTrue(File(moduleRoot, "src/main/res/drawable/widget_cell_filled.xml").exists())
         assertTrue(File(moduleRoot, "src/main/res/drawable/widget_cell_outline.xml").exists())
         val filled = res("drawable/widget_cell_filled.xml")
-        assertTrue("圆角 6dp", filled.contains("radius=\"6dp\""))
+        assertTrue("圆角 8dp（参考设计的大圆角）", filled.contains("radius=\"8dp\""))
         assertTrue("实心", filled.contains("<solid"))
         val outline = res("drawable/widget_cell_outline.xml")
         assertTrue("空心描边", outline.contains("<stroke"))
@@ -84,17 +84,20 @@ class FourThemesTest {
                         code.contains("WidgetKit.emptyCell(") ||
                         code.contains("WidgetKit.heatCell(") ||
                         code.contains("WidgetKit.textBlock(") ||
-                        code.contains("WidgetKit.emptyHint(")
+                        code.contains("WidgetKit.emptyHint(") ||
+                        // 本周组件是 collection：格子和表头走 paintDots / paintHead / paintDay
+                        code.contains("WidgetKit.paintDots(") ||
+                        code.contains("WidgetKit.paintHead(")
                 )
             }
     }
 
     @Test
-    fun `week widget has top bar and scrollable list`() {
+    fun `week widget has dot bar and pinned header`() {
         val week = src("widget/WeekWidgetProvider.kt")
-        assertTrue("顶栏统一走 WidgetKit", week.contains("WidgetKit.topBar("))
-        assertTrue("习惯列表可滚动容器", week.contains("R.id.list_container"))
-        assertTrue("表头与列表分离", week.contains("R.id.head_row"))
+        assertTrue("顶栏 7 个周进度点", week.contains("WidgetKit.paintDots("))
+        assertTrue("表头由 WidgetKit 统一绘制", week.contains("WidgetKit.paintHead("))
+        assertTrue("习惯列表走远程适配器", week.contains("setRemoteAdapter(R.id.habit_list"))
     }
 
     @Test
