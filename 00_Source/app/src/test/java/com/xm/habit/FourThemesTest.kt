@@ -43,10 +43,29 @@ class FourThemesTest {
         assertTrue("极简分类", theme.contains("ThemeCategory(R.string.theme_category_minimal, PALETTES)"))
         assertTrue("极简标签", res("values/strings.xml").contains("name=\"theme_category_minimal\""))
         assertFalse("极光字符串已删除", res("values/strings.xml").contains("name=\"theme_aurora\""))
-        // 设置页必须按分类遍历，而不是继续平铺 PALETTES
+        // 设置页按「可展开分类」展示：A={x,y,z}，点分类标题展开该分类下的颜色
         val settings = src("ui/SettingsScreen.kt")
-        assertTrue("设置页按分类展示", settings.contains("THEME_CATEGORIES.forEach"))
-        assertTrue("分类标题", settings.contains("stringResource(category.labelRes)"))
+        assertTrue("按分类遍历", settings.contains("THEME_CATEGORIES.forEachIndexed"))
+        assertTrue("分类标题可点击", settings.contains("stringResource(category.labelRes)"))
+        assertTrue("展开收起走 AnimatedVisibility", settings.contains("AnimatedVisibility("))
+        assertTrue("展开用垂直展开动画", settings.contains("expandVertically()"))
+        assertTrue("收起用垂直收缩动画", settings.contains("shrinkVertically()"))
+        assertTrue("箭头随展开旋转", settings.contains("animateFloatAsState"))
+        assertTrue("展开状态旋转后不丢", settings.contains("rememberSaveable"))
+        assertFalse("分类不应继续平铺展示", settings.contains("THEME_CATEGORIES.forEach {"))
+    }
+
+    @Test
+    fun `about page offers star and share entries for the repo`() {
+        val settings = src("ui/SettingsScreen.kt")
+        assertTrue("仓库链接", settings.contains("https://github.com/xm0710/XM-Habit"))
+        assertTrue("去 Star 走浏览器打开", settings.contains("Intent.ACTION_VIEW"))
+        assertTrue("分享走系统分享面板", settings.contains("Intent.ACTION_SEND"))
+        val strings = res("values/strings.xml")
+        listOf("project_repo_title", "project_repo_desc", "star_on_github", "share_link")
+            .forEach { key -> assertTrue("缺少字符串 $key", strings.contains("name=\"$key\"")) }
+        // 入口本身只做 Intent 跳转/分享，不得在 App 内发起网络请求
+        assertFalse("不得新增 HTTP 客户端", settings.contains("HttpURLConnection") || settings.contains("OkHttp"))
     }
 
     @Test

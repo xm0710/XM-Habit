@@ -1,13 +1,21 @@
 package com.xm.habit.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +38,7 @@ import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
@@ -46,6 +55,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -56,10 +66,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -84,6 +96,9 @@ private const val SUB_ABOUT = "about"
 private const val SUB_NOTES = "notes"
 private const val SUB_UPDATE = "update"
 private const val SUB_APPNAME = "appname"
+
+/** 项目主页：设置 → 关于里提供「去 Star」和「分享」两个入口，纯 Intent 打开/分享，不引入联网代码。 */
+private const val GITHUB_URL = "https://github.com/xm0710/XM-Habit"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -352,44 +367,100 @@ private fun ManageHabits(repo: Repository, onEditHabit: (String?) -> Unit) {
 private fun Themes(repo: Repository) {
     // 读取订阅后的主题名：切换后本列表与全局配色都会立即重组
     val current = currentThemeName(repo)
-    // 按分类分组展示：一个大类（极简）下面挂若干风格。
-    THEME_CATEGORIES.forEach { category ->
-        Text(
-            stringResource(category.labelRes),
-            style = MaterialTheme.typography.titleSmall,
-            color = Tone.muted,
-            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+
+    // 分类 = 容器，主题 = 元素（A={x,y,z}）：点分类标题展开/收起该分类下的颜色。
+    // 默认展开 —— 收起会把当前选中的主题藏起来，用户找不到自己选了什么。
+    // rememberSaveable：旋转屏幕后展开状态不回弹。
+    var expandedList by rememberSaveable {
+        mutableStateOf(THEME_CATEGORIES.map { true })
+    }
+
+    THEME_CATEGORIES.forEachIndexed { ci, category ->
+        val open = expandedList.getOrElse(ci) { true }
+        // 箭头随展开/收起旋转 180°，给一个可见的反馈
+        val arrowAngle by animateFloatAsState(
+            targetValue = if (open) 180f else 0f,
+            label = "themeCategoryArrow$ci"
         )
-        category.palettes.forEach { p ->
-            val selected = current == p.name
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                        else MaterialTheme.colorScheme.surface
-                    )
-                    .then(
-                        if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
-                        else Modifier.border(1.dp, Tone.hairline, RoundedCornerShape(12.dp))
-                    )
-                    .clickable { repo.prefs.theme = p.name; repo.changed() }
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // 色板方块：选中的加粗描边
-                Box(
-                    Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(p.primary)
-                        .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(8.dp)) else Modifier)
-                )
-                Spacer(Modifier.width(12.dp))
-                RowLabel(stringResource(p.labelRes), Modifier.weight(1f))
-                if (selected) Text("✓", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+
+        // 分类标题行：整行可点，切换展开/收起
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable {
+                    // 写入也做防御：若未来增删分类而进程恢复出旧长度的 saved state，
+                    // 直接 it[ci] 会越界崩潰；与读取侧的 getOrElse 保持同构。
+                    expandedList = List(THEME_CATEGORIES.size) { i ->
+                        if (i == ci) !open else expandedList.getOrElse(i) { true }
+                    }
+                }
+                .padding(vertical = 10.dp, horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                stringResource(category.labelRes),
+                style = MaterialTheme.typography.titleSmall,
+                color = Tone.muted,
+                modifier = Modifier.weight(1f)
+            )
+            // 分类收起时这里藏了全部主题，标题行必须有选中指示，
+            // 否则用户不知道自己选的是哪个。
+            if (category.palettes.any { it.name == current }) {
+                Text("✓", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.width(6.dp))
+            }
+            Icon(
+                Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+                tint = Tone.muted,
+                modifier = Modifier
+                    .size(20.dp)
+                    .rotate(arrowAngle)
+            )
+        }
+
+        // 展开/收起动画：垂直展开 + 淡入淡出，避免生硬的瞬间出现/消失。
+        // 外层固定 4dp 底边距：收起瞬间列表高度归零，不给底部留间距会视觉跳一下。
+        AnimatedVisibility(
+            visible = open,
+            modifier = Modifier.padding(bottom = 4.dp),
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Column {
+                category.palettes.forEach { p ->
+                    val selected = current == p.name
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                else MaterialTheme.colorScheme.surface
+                            )
+                            .then(
+                                if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                                else Modifier.border(1.dp, Tone.hairline, RoundedCornerShape(12.dp))
+                            )
+                            .clickable { repo.prefs.theme = p.name; repo.changed() }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // 色板方块：选中的加粗描边
+                        Box(
+                            Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(p.primary)
+                                .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(8.dp)) else Modifier)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        RowLabel(stringResource(p.labelRes), Modifier.weight(1f))
+                        if (selected) Text("✓", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
             }
         }
     }
@@ -704,6 +775,7 @@ private fun AppNamePanel(repo: Repository) {
 
 @Composable
 private fun About(repo: Repository) {
+    val context = LocalContext.current
     val custom = repo.prefs.appDisplayName
     Text(
         custom.ifBlank { stringResource(R.string.app_name) },
@@ -714,4 +786,61 @@ private fun About(repo: Repository) {
     Spacer(Modifier.height(Space.x2))
     Text(stringResource(R.string.about_local), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+    Spacer(Modifier.height(Space.x3))
+
+    // GitHub 项目入口：去 Star / 分享链接。
+    // 纯 Intent 动作（浏览器打开 + 系统分享面板），App 自身不发起任何网络请求。
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(stringResource(R.string.project_repo_title), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.project_repo_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                GITHUB_URL,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL)))
+                    }.onFailure {
+                        Toast.makeText(context, R.string.no_browser, Toast.LENGTH_LONG).show()
+                    }
+                }
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL)))
+                        }.onFailure {
+                            Toast.makeText(context, R.string.no_browser, Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text(stringResource(R.string.star_on_github)) }
+                Spacer(Modifier.width(12.dp))
+                OutlinedButton(
+                    onClick = {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, GITHUB_URL)
+                        }
+                        runCatching { context.startActivity(Intent.createChooser(send, null)) }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text(stringResource(R.string.share_link)) }
+            }
+        }
+    }
 }

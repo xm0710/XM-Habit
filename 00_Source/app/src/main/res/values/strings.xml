@@ -251,6 +251,11 @@
     <string name="stats_weeks_value">%1$d 周</string>
     <string name="system_default">跟随系统</string>
     <string name="about_version">版本 %1$s</string>
+    <string name="project_repo_title">支持 XM Habit</string>
+    <string name="project_repo_desc">觉得好用就去 GitHub 点个 Star，或分享给朋友。</string>
+    <string name="star_on_github">去 Star</string>
+    <string name="share_link">分享链接</string>
+    <string name="no_browser">没有找到可以打开链接的应用</string>
     <string name="widgets_count">%1$d 种</string>
     <string name="habits_count">%1$d 个</string>
     <string name="language_note">其他语言会在翻译完成后开放，不放空选项。</string>
