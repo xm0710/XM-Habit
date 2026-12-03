@@ -1,11 +1,20 @@
 package com.xm.habit.ui
 
 import android.graphics.Color.parseColor
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +40,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,13 +51,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.xm.habit.R
 import com.xm.habit.data.Check
 import com.xm.habit.data.DayMeasurement
@@ -56,6 +72,7 @@ import com.xm.habit.data.Repository
 import com.xm.habit.domain.CheckLogic
 import com.xm.habit.util.WeekUtils
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 /**
  * 习惯名列宽度。
@@ -97,13 +114,24 @@ fun HomeScreen(repo: Repository, onAddHabit: () -> Unit, onEditHabit: (String) -
         dates.sumOf { d -> checks[h.id to d.toString()]?.count ?: 0 }
     }
 
+    val scroll = rememberScrollState()
+    // 滚动联动：0～120dp 直接映射，标题 28→18sp、头部底色 0→1，全程不 animate
+    val link = scrollLinkProgress(scroll)
+    val headerSize = (28f - 10f * link).sp
+    val headerAlpha = link
     Column(
         Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .padding(horizontal = Space.screenH, vertical = Space.x3)
     ) {
-        Text(stringResource(R.string.tab_week), style = MaterialTheme.typography.headlineSmall)
+        Text(
+            stringResource(R.string.tab_week),
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontSize = headerSize,
+                lineHeight = headerSize * 1.4f
+            )
+        )
         Spacer(Modifier.height(Space.x2))
 
         // 周范围 + 翻周。原先中间那个「•」按钮没有任何字义，改成历史周时出现的显式按钮。
@@ -178,26 +206,58 @@ fun HomeScreen(repo: Repository, onAddHabit: () -> Unit, onEditHabit: (String) -
                 )
             }
         } else {
-            habits.forEach { habit ->
-                HabitRow(
-                    habit = habit,
-                    dates = dates,
-                    today = today,
-                    checks = checks,
-                    skips = skips,
-                    noteDays = noteDays,
-                    doneDays = weekDaysDone(repo, habit, from, to),
-                    onEditHabit = { onEditHabit(habit.id) },
-                    onCheck = { date -> repo.cycleCheck(habit.id, date) },
-                    onLongPress = { date -> quick = habit to date }
-                )
+            // 列表首次进入错峰：每条延迟 40ms 依次淡入+上移 16dp，封顶 8 项；
+            // entered 用 remember 保住，返回本页不重播。
+            var entered by remember { mutableStateOf(false) }
+            var visibleRows by remember { mutableStateOf(0) }
+            val reducedMotion = LocalMotion.current.reduced
+            LaunchedEffect(Unit) {
+                // 只按首次进入时的条数错峰；期间列表变化由下方同步兜底。
+                val initial = habits.size
+                repeat(initial) { index ->
+                    kotlinx.coroutines.delay(staggerDelayMs(index, reducedMotion).toLong().coerceAtLeast(8))
+                    visibleRows = index + 1
+                }
+                entered = true
+            }
+            // 首播结束后新增习惯必须立刻跟上，否则会被旧计数永久挡住。
+            LaunchedEffect(entered, habits.size) {
+                if (entered) visibleRows = habits.size
+            }
+            habits.forEachIndexed { index, habit ->
+                AnimatedVisibility(
+                    visible = index < visibleRows,
+                    enter = if (LocalMotion.current.reduced)
+                        fadeIn(animationSpec = tween(AppAnim.REDUCED))
+                    else fadeIn(animationSpec = tween(AppAnim.ROW, easing = AppAnim.fastOutSlowIn)) +
+                        slideInVertically(
+                            animationSpec = tween(AppAnim.ROW, easing = AppAnim.fastOutSlowIn),
+                            initialOffsetY = { 48 }   // ≈16dp @xxhdpi，进入起点
+                        )
+                ) {
+                    HabitRow(
+                        habit = habit,
+                        dates = dates,
+                        today = today,
+                        checks = checks,
+                        skips = skips,
+                        noteDays = noteDays,
+                        doneDays = weekDaysDone(repo, habit, from, to),
+                        onEditHabit = { onEditHabit(habit.id) },
+                        onCheck = { date -> repo.cycleCheck(habit.id, date) },
+                        onLongPress = { date -> quick = habit to date }
+                    )
+                }
             }
         }
 
         Spacer(Modifier.height(Space.x3))
         Text(stringResource(R.string.tap_checkin_hint), style = MaterialTheme.typography.labelSmall, color = Tone.muted)
         Spacer(Modifier.height(Space.x4))
-        Button(onClick = onAddHabit, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_habit)) }
+        Button(
+            onClick = onAddHabit,
+            modifier = Modifier.fillMaxWidth().pressScale()
+        ) { Text(stringResource(R.string.add_habit)) }
         Spacer(Modifier.height(Space.x3))
     }
 
@@ -278,6 +338,14 @@ private fun WeekProgressCard(reached: Int, habitCount: Int, daysWithCheck: Int, 
                 )
             }
             Spacer(Modifier.height(Space.x2))
+            // 进度条 500ms FastOutSlowIn；数字 400ms 滚动（reduced motion 下都缩短）
+            val progress by animateFloatAsState(
+                targetValue = if (habitCount == 0) 0f else (reached.toFloat() / habitCount).coerceIn(0f, 1f),
+                animationSpec = if (LocalMotion.current.reduced)
+                    tween(AppAnim.REDUCED)
+                else tween(AppAnim.PROGRESS, easing = AppAnim.fastOutSlowIn),
+                label = "weekProgress"
+            )
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -287,15 +355,25 @@ private fun WeekProgressCard(reached: Int, habitCount: Int, daysWithCheck: Int, 
             ) {
                 Box(
                     Modifier
-                        .fillMaxWidth(if (habitCount == 0) 0f else (reached.toFloat() / habitCount).coerceIn(0f, 1f))
+                        .fillMaxWidth(progress)
                         .height(8.dp)
                         .clip(RoundedCornerShape(Radius.xs))
                         .background(MaterialTheme.colorScheme.primary)
                 )
             }
             Spacer(Modifier.height(Space.x2))
+            val shownDays by animateFloatAsState(
+                targetValue = daysWithCheck.toFloat(),
+                animationSpec = if (LocalMotion.current.reduced) spring(1f, 2000f) else AppAnim.card,
+                label = "weekDaysCount"
+            )
+            val shownTotal by animateFloatAsState(
+                targetValue = totalCount.toFloat(),
+                animationSpec = if (LocalMotion.current.reduced) spring(1f, 2000f) else AppAnim.card,
+                label = "weekTotalCount"
+            )
             Text(
-                stringResource(R.string.week_days_checked, daysWithCheck, totalCount),
+                stringResource(R.string.week_days_checked, shownDays.roundToInt(), shownTotal.roundToInt()),
                 style = MaterialTheme.typography.labelSmall,
                 color = Tone.muted
             )
@@ -323,35 +401,56 @@ private fun CheckCell(
     modifier: Modifier = Modifier
 ) {
     val base = try { Color(parseColor(habit.color)) } catch (e: Exception) { MaterialTheme.colorScheme.primary }
+    val haptic = LocalHapticFeedback.current
+    val interaction = remember { MutableInteractionSource() }
     val targetAlpha = when {
         skipped -> 0f
         count > 0 -> CheckLogic.cellAlpha(count, habit.dailyTarget)
         isToday -> 0.16f
         else -> 0f
     }
-    val alpha by androidx.compose.runtime.rememberUpdatedState(targetAlpha)
-    val animatedAlpha = animateCellAlpha(alpha)
+    val animatedAlpha = animateCellAlpha(targetAlpha)
     val overTarget = habit.allowOvershoot && habit.dailyTarget > 0 && count > habit.dailyTarget
-    val bg = when {
+
+    // 背景色过渡：300ms（用户规格），reduced motion 下缩短
+    val targetBg = when {
         skipped -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
         count > 0 -> base.copy(alpha = animatedAlpha)
         else -> Color.Transparent
     }
-    // 参考图风格：未完成=浅描边空心方块，今日=主色描边，完成=实心填充
-    val borderColor = when {
+    val bg by animateColorAsState(
+        targetValue = targetBg,
+        animationSpec = if (LocalMotion.current.reduced)
+            androidx.compose.animation.core.tween(AppAnim.REDUCED)
+        else androidx.compose.animation.core.tween(AppAnim.CHECK_TINT, easing = AppAnim.fastOutSlowIn),
+        label = "cellBg"
+    )
+    // 边框色同样过渡，避免打卡瞬间「边框硬跳」
+    val targetBorder = when {
         skipped -> MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
         count > 0 -> Color.Transparent
         isToday -> base
         else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
     }
+    val borderColor by animateColorAsState(targetValue = targetBorder, label = "cellBorder")
+
+    // 对勾路径进度：count>0 才画；中途取消打卡会反向擦除（可中断）
+    val showCheck = count > 0 && !skipped && habit.dailyTarget <= 1
+    val checkProgress = checkMarkProgress(showCheck)
+    // 数字变化用 spring 逼近（animation 期间数字滚动感），reduced motion 直接到位
+    val shownCount by animateFloatAsState(
+        targetValue = count.toFloat(),
+        animationSpec = if (LocalMotion.current.reduced)
+            spring(1f, 2000f) else AppAnim.card,
+        label = "cellCount"
+    )
+
     val label = when {
         skipped -> "–"
-        count > 0 && habit.dailyTarget > 1 -> count.toString()
-        count > 0 -> "✓"
+        count > 0 && habit.dailyTarget > 1 -> (shownCount.roundToInt()).toString()
         hasNote -> "•"
         else -> ""
     }
-    // 低填充度时白字会糊在浅底上，按填充深浅切换前景色
     val labelColor = when {
         skipped -> Tone.muted
         count <= 0 -> Tone.muted
@@ -362,7 +461,17 @@ private fun CheckCell(
     Box(
         modifier
             .aspectRatio(1f)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            // 按下缩放 0.96 + 触觉：点击即反馈（100ms 内），不等松手
+            .pressScale(interactionSource = interaction)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = androidx.compose.material3.ripple(),
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onClick()
+                },
+                onLongClick = onLongClick
+            )
             .semantics { contentDescription = desc },
         contentAlignment = Alignment.Center
     ) {
@@ -376,11 +485,27 @@ private fun CheckCell(
                 .then(if (overTarget) Modifier.drawBehind { drawRect(base, style = Stroke(width = 3f)) } else Modifier),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                label,
-                color = labelColor,
-                style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFamily)
-            )
+            if (showCheck || checkProgress > 0f) {
+                // 对勾：PathMeasure 按进度绘出，250ms 逐步画出而非瞬间出现
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize(0.62f)) {
+                    val path = Path().apply {
+                        moveTo(size.width * 0.18f, size.height * 0.52f)
+                        lineTo(size.width * 0.42f, size.height * 0.76f)
+                        lineTo(size.width * 0.84f, size.height * 0.22f)
+                    }
+                    val pm = PathMeasure().apply { setPath(path, false) }
+                    val partial = Path().apply {
+                        pm.getSegment(0f, pm.length * checkProgress, this, true)
+                    }
+                    drawPath(
+                        path = partial,
+                        color = labelColor,
+                        style = Stroke(width = 2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                    )
+                }
+            } else if (label.isNotEmpty()) {
+                Text(label, color = labelColor, style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFamily))
+            }
             if (hasNote && count == 0 && !skipped) {
                 Box(
                     Modifier

@@ -146,10 +146,10 @@ class FourThemesTest {
         assertTrue("versionCode 必须是数字", code != null)
         // 已发布的 beta4 是 13；只守"不回退"，不锁具体号，免得每版都改测试
         assertTrue("versionCode 不得低于已发布版本（13）", (code ?: 0) >= 13)
-        // 测试期 beta（v1.21 起允许不带补丁位，如 1.21 beta）、用户拍板后 x.y.z 正式版
+        // 测试期 beta（v1.21 起允许不带补丁位）、alpha 自测通道（v1.22 起）、正式版 x.y.z
         assertTrue(
-            "版本名必须是 x.y.z / x.y.z beta N / x.y beta",
-            Regex("""versionName = "\d+\.\d+(\.\d+)?( beta( \d+)?)?"""").containsMatchIn(gradle)
+            "版本名必须是 x.y.z / x.y beta / x.y alpha N",
+            Regex("""versionName = "\d+\.\d+(\.\d+)?( (beta|alpha)( \d+)?)?"""").containsMatchIn(gradle)
         )
     }
 }

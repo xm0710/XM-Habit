@@ -2,6 +2,8 @@ package com.xm.habit.ui
 
 import android.graphics.Color.parseColor
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +73,28 @@ private fun heatScale(): List<Color> {
         lerp(empty, accent, 0.80f),
         accent
     )
+}
+
+/**
+ * 柱状条生长进度：首次绘制从 0 长到 [target]，800ms FastOutSlowIn，
+ * 多根柱子按 [index] 错峰 40ms（封顶 8 项）；数据更新时只平滑过渡到新值，不重播生长。
+ * reduced motion 下退化为 150ms 淡入式过渡。
+ */
+@Composable
+private fun grownProgress(target: Float, index: Int = 0): Float {
+    var grown by remember { mutableStateOf(false) }
+    val reduced = LocalMotion.current.reduced
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(staggerDelayMs(index, reduced).toLong().coerceAtLeast(0))
+        grown = true
+    }
+    val effective = if (grown) target.coerceIn(0f, 1f) else 0f
+    return animateFloatAsState(
+        targetValue = effective,
+        animationSpec = if (reduced) tween(AppAnim.REDUCED)
+        else tween(AppAnim.CHART_GROW, easing = AppAnim.fastOutSlowIn),
+        label = "barGrow"
+    ).value
 }
 
 /** 单个习惯的全部统计（卡片正面与详情页共用，避免两处口径不一致）。 */
@@ -181,7 +206,7 @@ private fun StatsList(
         if (reviews.isNotEmpty()) {
             Spacer(Modifier.height(Space.x2))
             Text(stringResource(R.string.mood_recent_weeks), style = MaterialTheme.typography.titleMedium)
-            reviews.forEach { r ->
+            reviews.forEachIndexed { idx, r ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(r.weekStartDate, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     Box(
@@ -191,11 +216,13 @@ private fun StatsList(
                             .clip(RoundedCornerShape(Radius.sm))
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                     ) {
+                        // 首次生长 800ms + 错峰 40ms；数据更新只过渡不重播
+                        val moodProgress = grownProgress(((r.mood ?: 0) / 5f).coerceIn(0f, 1f), idx)
                         Box(
                             Modifier
-                                .fillMaxWidth(((r.mood ?: 0) / 5f).coerceIn(0f, 1f))
+                                .fillMaxWidth(moodProgress)
                                 .height(12.dp)
-                                .clip(RoundedCornerShape(Radius.sm))
+                                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 0.dp, bottomEnd = 0.dp))
                                 .background(MaterialTheme.colorScheme.primary)
                         )
                     }
@@ -372,11 +399,12 @@ private fun HabitDetail(
                     .clip(RoundedCornerShape(2.dp))
                     .background(Tone.track)
             ) {
+                val weekProgress = grownProgress((facts.thisWeekTotal.toFloat() / weekCap).coerceIn(0f, 1f))
                 Box(
                     Modifier
-                        .fillMaxWidth((facts.thisWeekTotal.toFloat() / weekCap).coerceIn(0f, 1f))
+                        .fillMaxWidth(weekProgress)
                         .height(6.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 0.dp, bottomEnd = 0.dp))
                         .background(tint)
                 )
             }

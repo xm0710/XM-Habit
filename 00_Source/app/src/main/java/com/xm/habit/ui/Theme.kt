@@ -195,7 +195,14 @@ fun XMHabitTheme(repo: Repository, content: @Composable () -> Unit) {
             outline = p.onSurfaceMuted
         )
     }
-    androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides p) {
+    // 系统「移除动画 / 动画时长缩放」：所有动效必须经 LocalMotion.current 判断，
+    // 不能靠 Compose 自己（它不读这个系统设置）
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val motion = remember(context) { readMotionPrefs(context) }
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalPalette provides p,
+        LocalMotion provides motion
+    ) {
         MaterialTheme(colorScheme = colors, typography = AppTypography, content = content)
     }
 }

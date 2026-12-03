@@ -451,7 +451,7 @@ private fun ManageHabits(repo: Repository, onEditHabit: (String?) -> Unit) {
     val version by repo.version.collectAsState()
     val habits = remember(version) { repo.habits(true) }
     SettingCard {
-        Button(onClick = { onEditHabit(null) }, Modifier.fillMaxWidth().padding(vertical = 4.dp)) { Text(stringResource(R.string.add_habit)) }
+        Button(onClick = { onEditHabit(null) }, Modifier.fillMaxWidth().padding(vertical = 4.dp).pressScale()) { Text(stringResource(R.string.add_habit)) }
         habits.forEach { h ->
             SettingRow(icon = Icons.Filled.Checklist, label = "${h.icon ?: ""} ${h.name}${if (h.archivedAt != null) "（${stringResource(R.string.archive)}）" else ""}") {
                 TextButton(onClick = { onEditHabit(h.id) }) { Text(stringResource(R.string.edit_habit)) }
@@ -719,11 +719,11 @@ private fun DataPanel(repo: Repository) {
     )
     Spacer(Modifier.height(Space.x1))
     SettingCard {
-        Button(onClick = { exportJson.launch("xmhabit-export.json") }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.export_json)) }
+        Button(onClick = { exportJson.launch("xmhabit-export.json") }, Modifier.fillMaxWidth().pressScale()) { Text(stringResource(R.string.export_json)) }
         Spacer(Modifier.height(8.dp))
-        Button(onClick = { exportCsv.launch("xmhabit-export.zip") }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.export_csv_zip)) }
+        Button(onClick = { exportCsv.launch("xmhabit-export.zip") }, Modifier.fillMaxWidth().pressScale()) { Text(stringResource(R.string.export_csv_zip)) }
         Spacer(Modifier.height(8.dp))
-        Button(onClick = { importLauncher.launch(arrayOf("application/json", "application/zip", "text/csv", "*/*")) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.import_backup)) }
+        Button(onClick = { importLauncher.launch(arrayOf("application/json", "application/zip", "text/csv", "*/*")) }, Modifier.fillMaxWidth().pressScale()) { Text(stringResource(R.string.import_backup)) }
         Spacer(Modifier.height(4.dp))
         TextButton(onClick = { confirmClear = true }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.delete_all_data)) }
     }

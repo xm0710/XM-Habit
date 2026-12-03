@@ -1,14 +1,21 @@
 package com.xm.habit.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -35,6 +42,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,6 +62,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.xm.habit.R
 import com.xm.habit.data.Habit
 import com.xm.habit.data.Repository
@@ -85,13 +94,22 @@ fun TodayScreen(repo: Repository, onAddHabit: () -> Unit) {
     val open = pinnedNames.mapNotNull { name -> openRaw.firstOrNull { it.name == name } }
     val done = habits.filter { (checks[it.id]?.count ?: 0) > 0 }
 
+    val scroll = rememberScrollState()
+    val link = scrollLinkProgress(scroll)   // 0～120dp 直接映射，零延迟
+    val headerSize = (28f - 10f * link).sp
     Column(
         Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .padding(horizontal = Space.screenH, vertical = Space.x3)
     ) {
-        Text(stringResource(R.string.tab_today), style = MaterialTheme.typography.headlineSmall)
+        Text(
+            stringResource(R.string.tab_today),
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontSize = headerSize,
+                lineHeight = headerSize * 1.4f
+            )
+        )
         Spacer(Modifier.height(Space.x1))
         Text(
             "${todayDate.monthValue} 月 ${todayDate.dayOfMonth} 日 · ${WeekUtils.labels()[weekDates.indexOf(todayDate).coerceAtLeast(0)]}",
@@ -118,20 +136,34 @@ fun TodayScreen(repo: Repository, onAddHabit: () -> Unit) {
                     )
                 }
                 open.forEachIndexed { index, habit ->
-                    if (index > 0) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(Tone.hairline)
-                        )
+                    // 增删动画：打卡后从待办区收起（300ms），不是凭空消失；
+                    // reduced motion 下退化为纯淡出
+                    val enter = if (LocalMotion.current.reduced)
+                        fadeIn(animationSpec = tween(AppAnim.REDUCED))
+                    else fadeIn(animationSpec = tween(AppAnim.ROW, easing = AppAnim.fastOutSlowIn)) +
+                        expandVertically(animationSpec = tween(AppAnim.ROW, easing = AppAnim.fastOutSlowIn))
+                    val exit = if (LocalMotion.current.reduced)
+                        fadeOut(animationSpec = tween(AppAnim.REDUCED))
+                    else fadeOut(animationSpec = tween(AppAnim.ROW)) +
+                        shrinkVertically(animationSpec = tween(AppAnim.ROW))
+                    AnimatedVisibility(visible = true, enter = enter, exit = exit) {
+                        Column {
+                            if (index > 0) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(1.dp)
+                                        .background(Tone.hairline)
+                                )
+                            }
+                            HabitBlock(
+                                habit = habit,
+                                count = checks[habit.id]?.count ?: 0,
+                                onLongPress = { quick = habit to today },
+                                onConfirm = { repo.cycleCheck(habit.id, today) }
+                            )
+                        }
                     }
-                    HabitBlock(
-                        habit = habit,
-                        count = checks[habit.id]?.count ?: 0,
-                        onLongPress = { quick = habit to today },
-                        onConfirm = { repo.cycleCheck(habit.id, today) }
-                    )
                 }
             }
         }
@@ -140,7 +172,33 @@ fun TodayScreen(repo: Repository, onAddHabit: () -> Unit) {
             Spacer(Modifier.height(Space.x4))
             Text(stringResource(R.string.today_done), style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(Space.x2))
-            done.forEach { habit ->
+            // 已完成列表同样错峰进入（首次，返回不重播）
+            var doneEntered by remember { mutableStateOf(false) }
+            var visibleDone by remember { mutableStateOf(0) }
+            val doneReduced = LocalMotion.current.reduced
+            LaunchedEffect(Unit) {
+                // 只按首次进入时的条数错峰；期间列表变化由下方同步兜底。
+                val initial = done.size
+                repeat(initial) { i ->
+                    kotlinx.coroutines.delay(staggerDelayMs(i, doneReduced).toLong().coerceAtLeast(8))
+                    visibleDone = i + 1
+                }
+                doneEntered = true
+            }
+            // 首播结束后新打卡完成项必须立刻跟上，否则会被旧计数永久挡住。
+            LaunchedEffect(doneEntered, done.size) {
+                if (doneEntered) visibleDone = done.size
+            }
+            done.forEachIndexed { index, habit ->
+                AnimatedVisibility(
+                    visible = index < visibleDone,
+                    enter = if (doneReduced) fadeIn(animationSpec = tween(AppAnim.REDUCED))
+                    else fadeIn(animationSpec = tween(AppAnim.ROW, easing = AppAnim.fastOutSlowIn)) +
+                        androidx.compose.animation.slideInVertically(
+                            animationSpec = tween(AppAnim.ROW, easing = AppAnim.fastOutSlowIn),
+                            initialOffsetY = { 48 }
+                        )
+                ) {
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = Space.x1),
                     verticalAlignment = Alignment.CenterVertically
@@ -164,11 +222,15 @@ fun TodayScreen(repo: Repository, onAddHabit: () -> Unit) {
                         color = Tone.muted
                     )
                 }
+                }
             }
         }
 
         Spacer(Modifier.height(Space.x4))
-        Button(onClick = onAddHabit, Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_habit)) }
+        Button(
+            onClick = onAddHabit,
+            modifier = Modifier.fillMaxWidth().pressScale()
+        ) { Text(stringResource(R.string.add_habit)) }
         Spacer(Modifier.height(Space.x2))
     }
 
@@ -189,13 +251,19 @@ private fun HabitBlock(
     onLongPress: () -> Unit,
     onConfirm: () -> Unit
 ) {
+    val nameInteraction = remember { MutableInteractionSource() }
     Column(Modifier.fillMaxWidth().padding(vertical = Space.x3)) {
         Row(
             Modifier
                 .fillMaxWidth()
                 // 原先 onClick 是空的：点名称毫无反应，快捷编辑只能靠长按这个无提示的手势。
-                // 现在点击与长按都打开同一个面板，行为可被点按发现。
-                .combinedClickable(onClick = onLongPress, onLongClick = onLongPress),
+                // 现在点击与长按都打开同一个面板，行为可被点按发现；pressScale 给即时反馈。
+                .pressScale(interactionSource = nameInteraction)
+                .combinedClickable(
+                    interactionSource = nameInteraction,
+                    indication = androidx.compose.material3.ripple(),
+                    onClick = onLongPress, onLongClick = onLongPress
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(habit.icon ?: "·", modifier = Modifier.width(Size.x1), color = habitTint(habit.color))
@@ -246,19 +314,22 @@ private fun SlideToConfirm(
     var dragging by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
     val knobSize = Size.x3 + Space.x1 // 44dp：与触控热区一致
+    val motion = LocalMotion.current
+    val velocity = remember { com.xm.habit.ui.VelocityTracker() }
 
     LaunchedEffect(confirming) {
         if (confirming) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            // 保留「先演 620ms 再落库」的反馈节奏，但放进 NonCancellable：
-            // 原来切 tab / 重组会取消协程导致 onConfirm 永不执行（无声丢数据）；
-            // 直接把 onConfirm 提到 delay 前面又会因为重组把滑块移出组合，反馈一帧都看不到。
+            // 完成反馈时长跟随系统动画缩放；reduced motion 下缩到 150ms。
+            // NonCancellable 保住 onConfirm：切 tab / 重组不会让这次打卡无声丢失。
+            val feedbackMs = motion.ms(AppAnim.CHECK_PATH + AppAnim.CHECK_TINT)
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                kotlinx.coroutines.delay(620)
+                kotlinx.coroutines.delay(feedbackMs.toLong())
                 onConfirm()
             }
             confirming = false
             target = 0f
+            velocity.reset()
         }
     }
 
@@ -287,23 +358,29 @@ private fun SlideToConfirm(
                 .border(1.dp, tint.copy(alpha = if (confirming) 0.9f else 0.4f), RoundedCornerShape(Radius.pill))
                 .pointerInput(maxOffset) {
                     detectHorizontalDragGestures(
-                        onDragStart = { if (!confirming) dragging = true },
+                        onDragStart = { if (!confirming) { dragging = true; velocity.reset() } },
                         onDragEnd = {
                             dragging = false
-                            if (!confirming && target >= maxOffset * 0.9f) {
-                                confirming = true
-                            } else {
-                                target = 0f
+                            if (!confirming) {
+                                // 动量投影：current + v * 0.15，投影过半即提交（快甩也能过）
+                                val projected = target + velocity.velocityX() * 0.15f
+                                if (projected >= maxOffset * 0.9f || target >= maxOffset * 0.9f) {
+                                    confirming = true
+                                } else {
+                                    target = 0f
+                                }
                             }
                         },
                         onDragCancel = {
                             dragging = false
                             target = 0f
+                            velocity.reset()
                         }
                     ) { change, dragAmount ->
                         if (!confirming) {
                             change.consume()
                             target = (target + dragAmount).coerceIn(0f, maxOffset)
+                            velocity.add(target, 0f, change.uptimeMillis)
                         }
                     }
                 }

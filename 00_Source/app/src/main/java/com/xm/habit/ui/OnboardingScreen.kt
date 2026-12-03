@@ -37,7 +37,7 @@ fun OnboardingScreen(repo: Repository, onDone: () -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 Text(stringResource(R.string.onboarding_desc))
                 Spacer(Modifier.height(20.dp))
-                Button(onClick = { step = 1 }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.get_started)) }
+                Button(onClick = { step = 1 }, Modifier.fillMaxWidth().pressScale()) { Text(stringResource(R.string.get_started)) }
                 TextButton(text = stringResource(R.string.skip), onClick = { finish() })
             }
             else -> {
@@ -49,7 +49,7 @@ fun OnboardingScreen(repo: Repository, onDone: () -> Unit) {
                     // 默认提醒关闭：仅保存时间，不开启总开关（用户可在设置里开启）
                     repo.habits(false).firstOrNull()?.let { repo.saveHabit(it.copy(reminderTime = reminder.ifBlank { null })) }
                     finish()
-                }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.finish)) }
+                }, Modifier.fillMaxWidth().pressScale()) { Text(stringResource(R.string.finish)) }
                 TextButton(text = stringResource(R.string.skip), onClick = { finish() })
             }
         }
@@ -58,5 +58,8 @@ fun OnboardingScreen(repo: Repository, onDone: () -> Unit) {
 
 @Composable
 private fun TextButton(text: String, onClick: () -> Unit) {
-    androidx.compose.material3.TextButton(onClick = onClick) { Text(text) }
+    androidx.compose.material3.TextButton(
+        onClick = onClick,
+        modifier = Modifier.pressScale()
+    ) { Text(text) }
 }

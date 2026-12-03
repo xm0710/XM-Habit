@@ -30,8 +30,12 @@ object Size {
     /** 40dp：头像、主按钮、可点热区下限 */
     val x3 = 40.dp
 
-    /** 触控热区最小边长（无障碍建议 48dp，取 44dp 折中，视觉仍用上面档位） */
-    val touch = 44.dp
+    /** 触控热区最小边长：Material 无障碍下限 48dp。 */
+    val touch = 48.dp
+
+    /** 卡片圆角 20dp / 按钮圆角 14dp（apple-design 统一层级）。 */
+    val cardRadius = 20.dp
+    val buttonRadius = 14.dp
 }
 
 object Space {

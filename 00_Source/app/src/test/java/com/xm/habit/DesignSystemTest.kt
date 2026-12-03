@@ -33,7 +33,7 @@ class DesignSystemTest {
         assertTrue("24dp 档", d.contains("val x1 = 24.dp"))
         assertTrue("32dp 档", d.contains("val x2 = 32.dp"))
         assertTrue("40dp 档", d.contains("val x3 = 40.dp"))
-        assertTrue("触控热区下限", d.contains("touch = 44.dp"))
+        assertTrue("触控热区下限（Material 无障碍 48dp）", d.contains("touch = 48.dp"))
     }
 
     @Test
@@ -208,5 +208,17 @@ class DesignSystemTest {
         assertTrue("别名表与清单一致", src("ui/AppAlias.kt").contains("AliasMyHabit"))
         assertTrue("应用内可自定义名称", src("data/Prefs.kt").contains("appDisplayName"))
         assertTrue("设置页可编辑自定义名称", src("ui/SettingsScreen.kt").contains("appDisplayName"))
+    }
+
+    @Test
+    fun `staggered lists reveal later additions`() {
+        // 首播错峰结束后新增习惯/完成项必须立即显示，不能被旧计数永久挡住
+        val home = src("ui/HomeScreen.kt")
+        val today = src("ui/TodayScreen.kt")
+        assertTrue("首页首播结束后同步列表条数", home.contains("LaunchedEffect(entered, habits.size)"))
+        assertTrue("首页按同步后的条数判定可见", home.contains("visible = index < visibleRows"))
+        assertTrue("今日页首播结束后同步列表条数", today.contains("LaunchedEffect(doneEntered, done.size)"))
+        assertTrue("今日页按同步后的条数判定可见", today.contains("visible = index < visibleDone"))
+        assertFalse("不允许用 rememberSaveable 缓存首播标记", home.contains("entered by rememberSaveable"))
     }
 }

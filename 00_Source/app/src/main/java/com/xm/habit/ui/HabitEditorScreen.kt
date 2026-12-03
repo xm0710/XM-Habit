@@ -317,7 +317,7 @@ fun HabitEditorScreen(repo: Repository, habitId: String?, onDone: () -> Unit) {
                     repo.saveHabit(h)
                     onDone()
                 },
-                Modifier.fillMaxWidth()
+                Modifier.fillMaxWidth().pressScale()
             ) { Text(stringResource(R.string.save)) }
 
             if (existing != null) {

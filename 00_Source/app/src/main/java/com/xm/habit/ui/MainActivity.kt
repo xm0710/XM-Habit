@@ -10,12 +10,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -65,6 +72,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import kotlinx.coroutines.Dispatchers
@@ -157,6 +166,10 @@ fun AppRoot(
     var tab by rememberSaveable {
         mutableStateOf(if (prefs.startTab in listOf("week", "today", "stats", "settings")) prefs.startTab else "week")
     }
+    // 页面转场方向：记录上一次 tab 索引，前进右进左出、后退左进右出（空间一致）
+    val tabOrder = listOf("week", "today", "stats", "settings")
+    var lastTabIndex by rememberSaveable { mutableStateOf(tabOrder.indexOf(tab).coerceAtLeast(0)) }
+    val forward = tabOrder.indexOf(tab) >= lastTabIndex
     var editorId by rememberSaveable { mutableStateOf<String?>(null) }
     var editorOpen by rememberSaveable { mutableStateOf(false) }
     var notesOpen by rememberSaveable { mutableStateOf(false) }
@@ -295,32 +308,63 @@ fun AppRoot(
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            when (tab) {
-                "today" -> TodayScreen(repo, onAddHabit = { editorId = "new"; editorOpen = true })
-                "stats" -> StatsScreen(repo)
-                "settings" -> SettingsScreen(
-                    repo,
-                    onEditHabit = { id -> editorId = id ?: "new"; editorOpen = true },
-                    onOpenNotes = { notesOpen = true },
-                    onSubPageChange = { settingsSubOpen = it }
-                )
-                else -> HomeScreen(
-                    repo,
-                    onAddHabit = { editorId = "new"; editorOpen = true },
-                    onEditHabit = { id -> editorId = id; editorOpen = true }
-                )
+            val motion = LocalMotion.current
+            val width = context.resources.displayMetrics.widthPixels
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    if (motion.reduced) {
+                        // 系统「移除动画」：只淡入淡出，零位移
+                        fadeIn(animationSpec = tween(AppAnim.REDUCED)) togetherWith
+                            fadeOut(animationSpec = tween(AppAnim.REDUCED))
+                    } else {
+                        AppAnim.enterHorizontal(width, forward) togetherWith
+                            AppAnim.exitHorizontal(width, forward)
+                    }
+                },
+                label = "tabTransition"
+            ) { currentTab ->
+                when (currentTab) {
+                    "today" -> TodayScreen(repo, onAddHabit = { editorId = "new"; editorOpen = true })
+                    "stats" -> StatsScreen(repo)
+                    "settings" -> SettingsScreen(
+                        repo,
+                        onEditHabit = { id -> editorId = id ?: "new"; editorOpen = true },
+                        onOpenNotes = { notesOpen = true },
+                        onSubPageChange = { settingsSubOpen = it }
+                    )
+                    else -> HomeScreen(
+                        repo,
+                        onAddHabit = { editorId = "new"; editorOpen = true },
+                        onEditHabit = { id -> editorId = id; editorOpen = true }
+                    )
+                }
             }
+            // 转场结束后更新方向基线（用副作用，避免影响 transitionSpec 读取时机）
+            LaunchedEffect(tab) { lastTabIndex = tabOrder.indexOf(tab).coerceAtLeast(0) }
         }
     }
 
-    if (editorOpen) {
+    // 二级页：从右侧整屏滑入，关闭时向右滑出（空间一致：从哪来回收哪）
+    val subWidth = LocalContext.current.resources.displayMetrics.widthPixels
+    val subMotion = LocalMotion.current
+    val subEnter = if (subMotion.reduced)
+        fadeIn(animationSpec = tween(AppAnim.REDUCED))
+    else slideInHorizontally(initialOffsetX = { subWidth }) +
+        fadeIn(animationSpec = tween(AppAnim.PAGE, easing = AppAnim.fastOutSlowIn))
+    val subExit = if (subMotion.reduced)
+        fadeOut(animationSpec = tween(AppAnim.REDUCED))
+    else slideOutHorizontally(targetOffsetX = { subWidth }) +
+        fadeOut(animationSpec = tween(AppAnim.PAGE))
+
+    AnimatedVisibility(visible = editorOpen, enter = subEnter, exit = subExit) {
         HabitEditorScreen(
             repo = repo,
             habitId = if (editorId == "new") null else editorId,
             onDone = { editorOpen = false }
         )
     }
-    if (notesOpen) {
+    AnimatedVisibility(visible = notesOpen, enter = subEnter, exit = subExit) {
         NotesScreen(repo, onBack = { notesOpen = false })
     }
 }
@@ -349,6 +393,7 @@ private fun XMBottomBar(current: String, onSelect: (String) -> Unit) {
         NavItem("settings", R.string.tab_settings, Icons.Filled.Settings)
     )
     val index = items.indexOfFirst { it.key == current }.coerceAtLeast(0)
+    var draggingTab by remember { mutableStateOf(false) }
     val barHeight = 72.dp
     val inset = Space.x1
     val slot = Size.x2 + Space.x1   // 36dp：指示器和图标共用的槽位
@@ -370,18 +415,23 @@ private fun XMBottomBar(current: String, onSelect: (String) -> Unit) {
         ) {
             val itemWidth = (maxWidth - inset * 2) / items.size
 
-            // 弹簧而不是 tween：tab 间距大，线性动画会显得生硬
+            // 滑动 TAB 指示器：3dp 高、2dp 圆角细条，位置与宽度同时动画。
+            // spring(0.85, 400) ≈ 280ms 吸附；拖动时走 snap 完全跟手，松手才启用弹簧。
+            val motion = LocalMotion.current
+            val indicatorWidth = slot - Space.x2          // 宽度跟随文字槽位
             val indicatorX by animateDpAsState(
-                targetValue = inset + itemWidth * index + (itemWidth - slot) / 2,
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                targetValue = inset + itemWidth * index + (itemWidth - indicatorWidth) / 2,
+                animationSpec = if (motion.reduced || draggingTab)
+                    androidx.compose.animation.core.snap()
+                else spring(dampingRatio = 0.85f, stiffness = 400f),
                 label = "navIndicatorX"
             )
 
             Box(
                 Modifier
-                    .offset(x = indicatorX, y = slotTop)
-                    .size(slot)
-                    .clip(CircleShape)
+                    .offset(x = indicatorX, y = barHeight - Space.x3)
+                    .size(width = indicatorWidth, height = 3.dp)
+                    .clip(RoundedCornerShape(2.dp))
                     .background(MaterialTheme.colorScheme.primary)
             )
 
@@ -392,7 +442,7 @@ private fun XMBottomBar(current: String, onSelect: (String) -> Unit) {
                 items.forEachIndexed { i, item ->
                     val selected = i == index
                     val iconTint by animateColorAsState(
-                        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+                        targetValue = if (selected) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         animationSpec = tween(220),
                         label = "navIconTint"
@@ -408,15 +458,19 @@ private fun XMBottomBar(current: String, onSelect: (String) -> Unit) {
                         animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium),
                         label = "navIconScale"
                     )
+                    val navInteraction = remember { MutableInteractionSource() }
+                    val navLabel = stringResource(item.labelRes)
                     Column(
                         Modifier
                             .weight(1f)
-                            .fillMaxHeight()
+                            .fillMaxHeight()          // 72dp 栏高 > 48dp 触控下限
                             .clip(RoundedCornerShape(Radius.pill))
+                            .pressScale(interactionSource = navInteraction)
                             .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
+                                interactionSource = navInteraction,
+                                indication = androidx.compose.material3.ripple()
                             ) { onSelect(item.key) }
+                            .semantics { contentDescription = navLabel }
                             .padding(top = slotTop),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
