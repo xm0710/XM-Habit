@@ -19,8 +19,16 @@ import com.xm.habit.data.Repository
 import androidx.annotation.StringRes
 import com.xm.habit.R
 
-// ===== 原版 UI 设计资产（从 SevenGrid 1.5.5 安装包提取）=====
-// 字体：Inter-Medium（正文）、JetBrainsMono-Regular（数字/等宽）
+// ===== UI 设计资产 =====
+// 中文主字体：MiSans（小米官方免费商用字体，允许嵌入应用；授权要求在软件内注明来源，
+// 见设置 → 关于的字体标注）。经 GB2312+常用符号子集化，各字重 ≈1.6MB，
+// 生僻字自动回落系统字体。
+// Inter-Medium / JetBrainsMono-Regular 为原版（SevenGrid 1.5.5）设计资产，保留备用。
+val MiSansFamily = FontFamily(
+    Font(R.font.misans_regular, FontWeight.Normal),
+    Font(R.font.misans_medium, FontWeight.Medium),
+    Font(R.font.misans_demibold, FontWeight.SemiBold)
+)
 val InterFamily = FontFamily(Font(R.font.inter_medium))
 val MonoFamily = FontFamily(Font(R.font.jetbrains_mono_regular))
 
@@ -28,23 +36,26 @@ val MonoFamily = FontFamily(Font(R.font.jetbrains_mono_regular))
 val MaterialTheme.digitStyle: TextStyle
     @Composable get() = typography.bodyMedium.copy(fontFamily = MonoFamily)
 
-/** 原版排版：正文 Inter，数字等宽 JetBrainsMono。 */
+/**
+ * 全局排版：中文 MiSans，数字等宽 JetBrainsMono。
+ * 排版基调：正文带行高（1.5 倍）与微字距，标题收紧字距、按层级用 Medium/DemiBold。
+ */
 val AppTypography = Typography(
-    displayLarge = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 57.sp),
-    displayMedium = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 45.sp),
-    displaySmall = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 36.sp),
-    headlineLarge = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 32.sp),
-    headlineMedium = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 28.sp),
-    headlineSmall = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 24.sp),
-    titleLarge = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 22.sp),
-    titleMedium = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp),
-    titleSmall = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp),
-    bodyLarge = TextStyle(fontFamily = InterFamily, fontSize = 16.sp),
-    bodyMedium = TextStyle(fontFamily = InterFamily, fontSize = 14.sp),
-    bodySmall = TextStyle(fontFamily = InterFamily, fontSize = 12.sp),
-    labelLarge = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp),
-    labelMedium = TextStyle(fontFamily = InterFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp),
-    labelSmall = TextStyle(fontFamily = MonoFamily, fontSize = 11.sp)
+    displayLarge = TextStyle(fontFamily = MiSansFamily, fontWeight = FontWeight.Medium, fontSize = 57.sp, lineHeight = 64.sp),
+    displayMedium = TextStyle(fontFamily = MiSansFamily, fontWeight = FontWeight.Medium, fontSize = 45.sp, lineHeight = 52.sp),
+    displaySmall = TextStyle(fontFamily = MiSansFamily, fontWeight = FontWeight.Medium, fontSize = 36.sp, lineHeight = 44.sp),
+    headlineLarge = TextStyle(fontFamily = MiSansFamily, fontWeight = FontWeight.SemiBold, fontSize = 32.sp, lineHeight = 40.sp, letterSpacing = 0.1.sp),
+    headlineMedium = TextStyle(fontFamily = MiSansFamily, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 36.sp, letterSpacing = 0.1.sp),
+    headlineSmall = TextStyle(fontFamily = MiSansFamily, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 32.sp, letterSpacing = 0.1.sp),
+    titleLarge = TextStyle(fontFamily = MiSansFamily, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = 0.1.sp),
+    titleMedium = TextStyle(fontFamily = MiSansFamily, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 22.sp, letterSpacing = 0.1.sp),
+    titleSmall = TextStyle(fontFamily = MiSansFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
+    bodyLarge = TextStyle(fontFamily = MiSansFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.2.sp),
+    bodyMedium = TextStyle(fontFamily = MiSansFamily, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 21.sp, letterSpacing = 0.2.sp),
+    bodySmall = TextStyle(fontFamily = MiSansFamily, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.2.sp),
+    labelLarge = TextStyle(fontFamily = MiSansFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
+    labelMedium = TextStyle(fontFamily = MiSansFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.1.sp),
+    labelSmall = TextStyle(fontFamily = MonoFamily, fontSize = 11.sp, lineHeight = 15.sp)
 )
 
 /**

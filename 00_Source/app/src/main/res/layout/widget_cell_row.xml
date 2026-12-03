@@ -16,7 +16,7 @@
         <FrameLayout
             android:id="@+id/c1_root"
             android:layout_width="0dp"
-            android:layout_height="26dp"
+            android:layout_height="30dp"
             android:layout_marginEnd="3dp"
             android:layout_weight="1">
 
@@ -49,13 +49,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:gravity="center"
+                android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:textSize="11sp" />
         </FrameLayout>
         <FrameLayout
             android:id="@+id/c2_root"
             android:layout_width="0dp"
-            android:layout_height="26dp"
+            android:layout_height="30dp"
             android:layout_marginEnd="3dp"
             android:layout_weight="1">
 
@@ -88,13 +89,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:gravity="center"
+                android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:textSize="11sp" />
         </FrameLayout>
         <FrameLayout
             android:id="@+id/c3_root"
             android:layout_width="0dp"
-            android:layout_height="26dp"
+            android:layout_height="30dp"
             android:layout_marginEnd="3dp"
             android:layout_weight="1">
 
@@ -127,13 +129,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:gravity="center"
+                android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:textSize="11sp" />
         </FrameLayout>
         <FrameLayout
             android:id="@+id/c4_root"
             android:layout_width="0dp"
-            android:layout_height="26dp"
+            android:layout_height="30dp"
             android:layout_marginEnd="3dp"
             android:layout_weight="1">
 
@@ -166,13 +169,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:gravity="center"
+                android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:textSize="11sp" />
         </FrameLayout>
         <FrameLayout
             android:id="@+id/c5_root"
             android:layout_width="0dp"
-            android:layout_height="26dp"
+            android:layout_height="30dp"
             android:layout_marginEnd="3dp"
             android:layout_weight="1">
 
@@ -205,13 +209,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:gravity="center"
+                android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:textSize="11sp" />
         </FrameLayout>
         <FrameLayout
             android:id="@+id/c6_root"
             android:layout_width="0dp"
-            android:layout_height="26dp"
+            android:layout_height="30dp"
             android:layout_marginEnd="3dp"
             android:layout_weight="1">
 
@@ -244,13 +249,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:gravity="center"
+                android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:textSize="11sp" />
         </FrameLayout>
         <FrameLayout
             android:id="@+id/c7_root"
             android:layout_width="0dp"
-            android:layout_height="26dp"
+            android:layout_height="30dp"
             android:layout_marginEnd="3dp"
             android:layout_weight="1">
 
@@ -283,6 +289,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:gravity="center"
+                android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:textSize="11sp" />
         </FrameLayout>

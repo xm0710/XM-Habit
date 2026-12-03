@@ -34,11 +34,23 @@ class OriginalUiTest {
     }
 
     @Test
+    fun `misans chinese fonts are imported`() {
+        val fontDir = File(moduleRoot, "src/main/res/font")
+        listOf("misans_regular.ttf", "misans_medium.ttf", "misans_demibold.ttf").forEach { name ->
+            val f = File(fontDir, name)
+            assertTrue("MiSans 字重 $name 应存在", f.exists())
+            assertTrue("MiSans 字重 $name 应为子集体积（1.2~2.5MB）", f.length() in 1_200_000..2_500_000)
+        }
+    }
+
+    @Test
     fun `theme uses original fonts and typography`() {
         val theme = src("ui/Theme.kt")
-        assertTrue("Inter 字体族", theme.contains("R.font.inter_medium"))
+        // 中文主字体 MiSans（v1.21 起替换 Inter 作正文），Inter 保留为原版设计资产
+        assertTrue("MiSans 字体族", theme.contains("R.font.misans_regular"))
+        assertTrue("MiSans 三档字重", theme.contains("misans_demibold"))
+        assertTrue("Inter 字体族保留", theme.contains("R.font.inter_medium"))
         assertTrue("JetBrainsMono 字体族", theme.contains("R.font.jetbrains_mono_regular"))
-        assertTrue("正文用 Inter", theme.contains("InterFamily"))
         assertTrue("数字等宽样式", theme.contains("digitStyle"))
         assertTrue("全局应用 Typography", theme.contains("typography = AppTypography"))
     }

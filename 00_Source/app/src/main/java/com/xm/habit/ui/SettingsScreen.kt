@@ -1228,6 +1228,10 @@ private fun About(repo: Repository) {
     Spacer(Modifier.height(Space.x2))
     Text(stringResource(R.string.about_local), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Spacer(Modifier.height(4.dp))
+    // MiSans 授权要求：嵌入使用须在软件内注明字体来源
+    Text(stringResource(R.string.about_font), style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
 
     Spacer(Modifier.height(Space.x3))
 

@@ -160,6 +160,7 @@
     <string name="about">关于</string>
     <string name="about_desc">XM Habit 是一款安静的每周习惯追踪：无连续打卡、无压力、无广告。</string>
     <string name="about_local">纯本地自用，所有数据只保存在你的设备上。</string>
+    <string name="about_font">应用内字体：MiSans（小米官方字体，免费商用授权）· 数字等宽：JetBrains Mono</string>
     <string name="version_marker">版本标记：%1$d</string>
     <string name="week_progress">本周 %1$d / %2$d 个目标达成</string>
 

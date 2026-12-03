@@ -21,7 +21,7 @@ android {
         applicationId = "app.sevengrid.clone"
         minSdk = 24
         targetSdk = 35
-        versionCode = 33
+        versionCode = 34
         // 用户拍板：测试期版本名不带补丁位，beta 序号递增（tag v1.21-beta2）
         versionName = "1.21 beta 2"
     }
