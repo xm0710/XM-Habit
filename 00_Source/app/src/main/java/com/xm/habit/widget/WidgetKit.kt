@@ -374,12 +374,20 @@ object WidgetKit {
     fun paintDots(rv: RemoteViews, done: BooleanArray, skin: WidgetSkin, todayIndex: Int = -1) {
         for (i in 0..6) {
             val filled = done.getOrElse(i) { false }
-            // 「本周还没到」= 今天之后的那几天。它们是小号空心点，单独给灰色描边，
-            // 和「已过去」的实心点拉开层次（用户反馈：未来几天原本和完成状态分不清）。
+            // 「本周还没到」= 今天之后的那几天。三层视觉：
+            //   已打卡   → 实心 accent 色
+            //   已过去没打卡 → 空心细描边（cellStroke 20%，低调，表示"错过了"）
+            //   还没到   → 空心粗描边（upcomingDot 55%，7dp 同尺寸）
+            // 用户反馈 4dp + 1.5dp 描边 + 30% 灰「基本看不见」——4dp 直径扣掉两边描边
+            // 只剩 1dp 内径，等于一个小糊点，光调颜色救不回来，必须尺寸和描边一起放开。
             val upcoming = todayIndex >= 0 && i > todayIndex
             rv.setImageViewResource(
                 DOT[i],
-                if (filled) R.drawable.widget_dot_filled else R.drawable.widget_dot_outline
+                when {
+                    filled -> R.drawable.widget_dot_filled
+                    upcoming -> R.drawable.widget_dot_outline_future
+                    else -> R.drawable.widget_dot_outline
+                }
             )
             rv.setInt(
                 DOT[i],
@@ -390,11 +398,10 @@ object WidgetKit {
                     else -> skin.cellStroke
                 }
             )
-            val dp = when {
-                i == todayIndex -> 10f
-                todayIndex >= 0 && i < todayIndex -> 7f
-                else -> 4f
-            }
+            // 未到的点从 4dp 提到 7dp：和已过去的一致，靠"描边粗细 + 浓度"分层，
+            // 不靠大小 —— 4dp 在桌面远景下再怎么加深也只是个噪点。
+            // 原来还分「今天 10 / 已过去 7 / 未到 4」三档，现在只剩两档。
+            val dp = if (i == todayIndex) 10f else 7f
             runCatching {
                 rv.setViewLayoutWidth(DOT[i], dp, TypedValue.COMPLEX_UNIT_DIP)
                 rv.setViewLayoutHeight(DOT[i], dp, TypedValue.COMPLEX_UNIT_DIP)

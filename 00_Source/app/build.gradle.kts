@@ -21,9 +21,9 @@ android {
         applicationId = "app.sevengrid.clone"
         minSdk = 24
         targetSdk = 35
-        versionCode = 43
-        // 用户拍板：1.22 alpha 3（自测通道，本地出包、不推送、不发 Release）
-        versionName = "1.22 alpha 3"
+        versionCode = 44
+        // 用户拍板：v1.22-beta2（重推 beta 通道，修复小组件未来日期圆点看不清）
+        versionName = "1.22 beta 2"
     }
 
     testOptions {

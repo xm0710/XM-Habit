@@ -487,7 +487,7 @@ class InAppUpdateAndWidgetStyleTest {
 
         val skin = src("widget/WidgetSkin.kt")
         assertTrue("新增未来点描边色", skin.contains("val upcomingDot: Int"))
-        assertTrue("灰色 = 中性色 30% 混合", skin.contains("upcomingDot = mix(bg, on, 0.30f)"))
+        assertTrue("灰色 = 中性色混合", skin.contains("upcomingDot = mix(bg, on, 0.55f)"))
 
         val kit = src("widget/WidgetKit.kt")
         assertTrue("未来日期走灰描边", kit.contains("upcoming -> skin.upcomingDot"))
@@ -529,5 +529,29 @@ class InAppUpdateAndWidgetStyleTest {
 
         val main = src("ui/MainActivity.kt")
         assertTrue("启动自动检查也跟随通道", main.contains("devAlpha = prefs.devAlphaChannel"))
+    }
+
+    // ---------- v1.22 beta 2 ----------
+
+    @Test
+    fun `beta2 future dots grow and thicken instead of only darkening`() {
+        // 前两版都在只调颜色：20%（初版）→ 30%，用户两次反馈「基本看不见」。
+        // 根因不是颜色，是 4dp 直径扣掉两侧 1.5dp 描边只剩 1dp 内径 = 一个糊点。
+        // 这一版三管齐下：尺寸 4→7dp、描边 1.5→2.5dp（独立 drawable）、灰 30%→55%。
+        val skin = src("widget/WidgetSkin.kt")
+        assertTrue("未来点浓度提到 55%", skin.contains("upcomingDot = mix(bg, on, 0.55f)"))
+
+        val future = res("drawable/widget_dot_outline_future.xml")
+        assertTrue("未来点有专用粗描边", future.contains("android:width=\"2.5dp\""))
+
+        // 「已过去但没打卡」是"错过"的语义，应该低调，不能被连坐加粗
+        val plain = res("drawable/widget_dot_outline.xml")
+        assertTrue("普通空心点保持细描边", plain.contains("android:width=\"1.5dp\""))
+        assertFalse("普通空心点没被加粗", plain.contains("2.5dp"))
+
+        val kit = src("widget/WidgetKit.kt")
+        assertTrue("未来日期用粗描边图", kit.contains("upcoming -> R.drawable.widget_dot_outline_future"))
+        assertTrue("未来点尺寸提到 7dp", kit.contains("val dp = if (i == todayIndex) 10f else 7f"))
+        assertFalse("4dp 的糊点已消失", kit.contains("else -> 4f"))
     }
 }

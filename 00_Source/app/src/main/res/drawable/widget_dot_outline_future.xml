@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  周进度点（空心·本周还没到）：比 widget_dot_outline 明显粗一档。
+
+  为什么单独一个文件而不是改原图：
+  1. 原 outline 同时给「已过去但没打卡」用，那是"错过"的语义，应该低调；
+     把描边一起加粗会让过去几天抢走视觉重心。
+  2. XML 里的 strokeWidth 是绝对 dp，不会随 ImageView 尺寸缩放 ——
+     同一张图在小点上会显得更实心，必须按用途分开定档。
+
+  描边色由 setColorFilter 覆盖（整张 drawable 一起染色），这里只是占位。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="@android:color/transparent" />
+    <stroke android:width="2.5dp" android:color="#80000000" />
+</shape>
