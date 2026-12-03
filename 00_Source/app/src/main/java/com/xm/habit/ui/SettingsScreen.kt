@@ -77,6 +77,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -818,8 +819,15 @@ private fun UpdatePanel(repo: Repository) {
     var result by remember { mutableStateOf<String?>(null) }
     var found by remember { mutableStateOf<com.xm.habit.domain.UpdateChecker.Release?>(null) }
     var autoCheck by remember { mutableStateOf(repo.prefs.autoCheckUpdate) }
-    // 下载源三选一（github/mirror/browser）：切换只影响下一次下载，不自动开始
+    // 下载源三选一（github/mirror/browser）：收成一行按钮，点开再选；切换只影响下一次下载
     var source by remember { mutableStateOf(repo.prefs.updateSource) }
+    var srcOpen by remember { mutableStateOf(false) }
+    val srcOptions = listOf(
+        "github" to stringResource(R.string.update_src_github),
+        "mirror" to stringResource(R.string.update_src_mirror),
+        "browser" to stringResource(R.string.update_src_browser)
+    )
+    val srcLabel = srcOptions.firstOrNull { it.first == source }?.second ?: source
     val dl by com.xm.habit.util.UpdateDownloader.state.collectAsState()
     // 「更新公告」缓存：先进面板先读缓存（离线可看），静默刷新成功后原地更新
     var announcement by remember {
@@ -1025,26 +1033,74 @@ private fun UpdatePanel(repo: Repository) {
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
 
-        // ---- 下载源：三选一，切换只影响下一次下载 ----
+        // ---- 下载源：收成一行按钮，点开展开选择；切换只影响下一次下载 ----
         Column(Modifier.padding(vertical = 8.dp)) {
-            Text(stringResource(R.string.update_source), style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(4.dp))
-            RowSelectGroup(
-                listOf(
-                    "github" to stringResource(R.string.update_src_github),
-                    "mirror" to stringResource(R.string.update_src_mirror),
-                    "browser" to stringResource(R.string.update_src_browser)
-                ),
-                source
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        RoundedCornerShape(12.dp)
+                    )
+                    .clickable { srcOpen = !srcOpen }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                source = it
-                repo.prefs.updateSource = it
+                Text(
+                    stringResource(R.string.update_source),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    srcLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.width(6.dp))
+                val arrow by animateFloatAsState(if (srcOpen) 180f else 0f, label = "srcArrow")
+                Icon(
+                    Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = arrow }
+                )
             }
-            Spacer(Modifier.height(4.dp))
+            AnimatedVisibility(
+                srcOpen,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
+            ) {
+                Column(Modifier.padding(top = 4.dp)) {
+                    srcOptions.forEach { (key, label) ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    source = key
+                                    repo.prefs.updateSource = key
+                                    srcOpen = false
+                                },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = source == key,
+                                onClick = {
+                                    source = key
+                                    repo.prefs.updateSource = key
+                                    srcOpen = false
+                                }
+                            )
+                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
             Text(
                 stringResource(R.string.update_source_hint),
                 style = MaterialTheme.typography.labelSmall,
-                color = Tone.muted
+                color = Tone.muted,
+                modifier = Modifier.padding(top = 6.dp)
             )
         }
         // ---- 自动检测开关 ----
