@@ -45,7 +45,9 @@ class WidgetLayoutGuardTest {
         "AnalogClock", "Button", "Chronometer", "ImageButton", "ImageView",
         "ProgressBar", "TextClock", "TextView",
         // API 31 起支持
-        "CheckBox", "RadioButton", "RadioGroup", "Switch"
+        "CheckBox", "RadioButton", "RadioGroup", "Switch",
+        // 自定义 @RemoteView 类（圆角裁剪，修布料溢出），桌面进程可反射创建
+        "ClipImageView"
     )
 
     /** 明确会炸的，单独列出来，失败信息能直接指出该删什么。 */
@@ -101,8 +103,9 @@ class WidgetLayoutGuardTest {
         widgetLayouts().forEach { file ->
             tags(file.readText()).forEach { tag ->
                 val simple = tag.substringAfterLast('.')
-                // 带包名的只可能是自定义 View 或 androidx 控件，RemoteViews 一律不支持
-                val isCustom = tag.contains('.')
+                // 带包名的自定义 View 只有 ClipImageView 可用：带 @RemoteView 注解 +
+                // (Context, AttributeSet) 构造器，桌面进程可反射创建；其余 androidx 控件不支持
+                val isCustom = tag.contains('.') && tag != "com.xm.habit.widget.ClipImageView"
                 if (isCustom || simple !in allowed) {
                     violations += "${file.name}: <$tag>"
                 }
@@ -230,8 +233,18 @@ class WidgetLayoutGuardTest {
     @Test
     fun `week kit still avoids bitmaps`() {
         val kit = src("widget/WidgetKit.kt")
-        // 回归守卫：位图会让 RemoteViews 超过 Binder 的 1MB 事务上限
-        assertFalse("不得传位图", kit.contains("setImageViewBitmap"))
+        // 回归守卫：位图会让 RemoteViews 超过 Binder 的 1MB 事务上限。
+        // 唯一例外：玻璃背景（glass）整卡一张烘焙位图，尺寸由 GlassBackdrop 封顶
+        // （≤480px ≈ 550KB），且带缓存不重复烘焙。
+        assertTrue(
+            "setImageViewBitmap 只允许玻璃烘焙一处（磨砂重置走 setImageViewResource）",
+            Regex("setImageViewBitmap").findAll(kit).count() == 1
+        )
+        assertTrue(
+            "磨砂分支显式重置 src（防视图复用残留玻璃位图）",
+            Regex("""paintFrosted[\s\S]*?setImageViewResource\(R\.id\.card_frosted, R\.drawable\.widget_card_frosted\)""").find(kit) != null
+        )
+        assertTrue("玻璃位图由 GlassBackdrop 控制尺寸", kit.contains("GlassBackdrop.backdrop"))
         assertFalse("不得运行时画位图", kit.contains("drawRoundRect"))
         assertTrue("圆角靠静态 drawable 染色", kit.contains("\"setColorFilter\""))
         assertTrue("隐藏用 INVISIBLE，GONE 会让格子塌陷", kit.contains("View.INVISIBLE"))

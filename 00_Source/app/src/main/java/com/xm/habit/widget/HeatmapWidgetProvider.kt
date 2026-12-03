@@ -61,7 +61,7 @@ class HeatmapWidgetProvider : AppWidgetProvider() {
 
         fun build(context: Context, repo: Repository, widgetId: Int): RemoteViews {
             val skin = WidgetKit.skin(repo)
-            val rv = WidgetKit.shell(context, R.layout.widget_heatmap, skin)
+            val rv = WidgetKit.shell(context, R.layout.widget_heatmap, skin, widgetId)
 
             val habits = repo.habits(false)
             val habit = habits.firstOrNull { it.id == WidgetConfig.getHabitId(context, widgetId) }

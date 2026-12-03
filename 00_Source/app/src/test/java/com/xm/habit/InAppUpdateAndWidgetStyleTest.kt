@@ -10,8 +10,10 @@ import java.io.File
  *
  * 背景：更新此前靠系统 DownloadManager 甩到公共下载目录，用户要自己去翻文件安装；
  * 小组件的背景/字号/间距完全写死在 XML 里。本轮两条链路同时改造，用静态断言锁住：
- * - 更新必须「应用内闭环」：下载 → PackageInstaller 安装，永不拉浏览器；
- * - 外观三模式必须真的存在、真的被 shell 应用，防止做成摆设。
+ * - 更新必须「应用内闭环」：下载 → PackageInstaller 安装；
+ *   应用内两条源（直链/镜像）都扛不住时，才降级到浏览器拉取/选包安装（弱网存续传）。
+ * - 外观四模式必须真的存在、真的被 shell 应用，防止做成摆设；
+ *   玻璃模式（壁纸烘焙）的折射/色散/圆角裁剪是逐像素操作，靠静态断言锁住关键步骤。
  */
 class InAppUpdateAndWidgetStyleTest {
 
@@ -81,6 +83,39 @@ class InAppUpdateAndWidgetStyleTest {
         assertTrue("XMHabitApp 存在", File(moduleRoot, "src/main/java/com/xm/habit/XMHabitApp.kt").exists())
     }
 
+    @Test
+    fun `download failure offers mirror retry browser pull and local picker`() {
+        val dl = src("util/UpdateDownloader.kt")
+        assertTrue("失败态带回版本信息（UI 重试需要）", dl.contains("data class Failed(val message: String, val release"))
+        assertTrue("镜像可优先重试", dl.contains("preferMirror"))
+        assertTrue("浏览器拉取入口", dl.contains("ACTION_VIEW") && dl.contains("openInBrowser"))
+        assertTrue("SAF 选包安装（零权限全版本）", dl.contains("installFromPickedUri") && dl.contains("openInputStream"))
+        val panel = src("ui/SettingsScreen.kt")
+        assertTrue("失败后有换镜像重试", panel.contains("update_retry_mirror"))
+        assertTrue("失败后有浏览器拉取", panel.contains("update_browser_pull"))
+        assertTrue("失败后有选包安装", panel.contains("update_pick_apk"))
+        assertTrue("SAF 文件选择器", panel.contains("ActivityResultContracts.OpenDocument"))
+        val main = src("ui/MainActivity.kt")
+        assertTrue("自动弹窗失败态也有两条出路", main.contains("update_retry_mirror") && main.contains("update_browser_pull"))
+        val strings = res("values/strings.xml")
+        listOf(
+            "update_retry_mirror", "update_browser_pull", "update_pick_apk",
+            "update_pick_read_failed", "update_browser_hint", "update_browser_fallback"
+        ).forEach { key ->
+            assertTrue("缺字符串 $key", strings.contains("\"$key\""))
+        }
+    }
+
+    @Test
+    fun `settings sub pages hide the bottom bar`() {
+        val main = src("ui/MainActivity.kt")
+        assertTrue("底栏条件渲染（二级页收起）", main.contains("if (!settingsSubOpen)"))
+        assertTrue("AppRoot 接收二级页状态", main.contains("onSubPageChange"))
+        val settings = src("ui/SettingsScreen.kt")
+        assertTrue("SettingsScreen 上报二级页开关", settings.contains("onSubPageChange(sub != null)"))
+        assertTrue("rememberSaveable 保重建状态", main.contains("var settingsSubOpen by rememberSaveable"))
+    }
+
     // ---------- 小组件外观 ----------
 
     @Test
@@ -107,13 +142,15 @@ class InAppUpdateAndWidgetStyleTest {
         assertTrue("纯色底", File(moduleRoot, "src/main/res/drawable/widget_card_fill.xml").exists())
         val frosted = File(moduleRoot, "src/main/res/drawable/widget_card_frosted.xml")
         assertTrue("磨砂玻璃 drawable 存在", frosted.exists())
-        // 半透明是磨砂的核心：alpha 99（60%）让壁纸透出
         val frostedText = frosted.readText()
-        // 用户定义的磨砂配方：模糊光斑 + 白蒙版 + 噪点 + 高光描边，四层缺一不可
-        assertTrue("磨砂含白蒙版", frostedText.contains("#B3FFFFFF"))
-        assertTrue("磨砂含噪点层", frostedText.contains("widget_noise"))
-        assertTrue("磨砂含高光描边", frostedText.contains("#59FFFFFF"))
-        assertTrue("噪点 PNG 资源存在", File(moduleRoot, "src/main/res/drawable-nodpi/widget_noise.png").exists())
+        // v2 真实素材配方：光斑 + 白蒙版 + 喷砂粗颗粒 + 细噪双层 + 高光描边
+        // （v1 手搓均匀噪点被用户否了——"像高斯模糊，只是单纯透明"）
+        assertTrue("磨砂含白蒙版(60%)", frostedText.contains("#99FFFFFF"))
+        assertTrue("磨砂含喷砂粗颗粒层", frostedText.contains("widget_frost_grain"))
+        assertTrue("磨砂含细噪层", frostedText.contains("widget_noise"))
+        assertTrue("磨砂含高光描边", frostedText.contains("#40FFFFFF"))
+        assertTrue("喷砂纹理 PNG 资源存在", File(moduleRoot, "src/main/res/drawable-nodpi/widget_frost_grain.png").exists())
+        assertTrue("细噪 PNG 资源存在", File(moduleRoot, "src/main/res/drawable-nodpi/widget_noise.png").exists())
         val blur = File(moduleRoot, "src/main/res/drawable/widget_card_blur.xml")
         assertTrue("高斯模糊 drawable 存在", blur.exists())
         assertTrue("模糊层是径向渐变光斑", blur.readText().contains("android:type=\"radial\""))
@@ -128,10 +165,55 @@ class InAppUpdateAndWidgetStyleTest {
         assertTrue("保存后刷新组件", settings.contains("widget_appearance_hint"))
         val strings = res("values/strings.xml")
         listOf(
-            "widget_appearance", "widget_bg_frosted", "widget_bg_blur", "widget_bg_solid",
+            "widget_appearance", "widget_bg_frosted", "widget_bg_blur", "widget_bg_solid", "widget_bg_glass",
             "font_large", "spacing_loose", "auto_check_update", "update_downloading",
             "update_done_installed"
         ).forEach { key -> assertTrue("缺字符串 $key", strings.contains("name=\"$key\"")) }
+    }
+
+    // ---------- 玻璃背景 + 布料溢出 + 点点尺寸（v1.20.0） ----------
+
+    @Test
+    fun `glass backdrop bakes wallpaper with rounded clip and sized dots`() {
+        val gb = src("widget/GlassBackdrop.kt")
+        assertTrue("读壁纸", gb.contains("WallpaperManager") && gb.contains("getWallpaperId"))
+        assertTrue("StackBlur 预模糊", gb.contains("stackBlur"))
+        assertTrue("白蒙层 16%", gb.contains("MASK = 0.16f"))
+        assertTrue("边缘折射", gb.contains("REFRACT"))
+        assertTrue("RGB 色散（红外蓝内）", gb.contains("DISPERSION"))
+        assertTrue("圆角 alpha 烘焙进位图", gb.contains("DST_IN"))
+        assertTrue("缓存键含壁纸 id 与尺寸（换壁纸/改尺寸自动重烘焙）", gb.contains("w\${wallId}"))
+        assertTrue("烘焙尺寸封顶防 Binder 超限", gb.contains("MAX_W"))
+        assertTrue("失败返回 null 由 shell 降级", gb.contains("getOrNull"))
+        val kit = src("widget/WidgetKit.kt")
+        assertTrue("shell 支持 glass 模式", kit.contains("\"glass\""))
+        assertTrue("玻璃失败降级磨砂", kit.contains("paintFrosted"))
+        assertTrue("玻璃白边描边", kit.contains("GLASS_RIM"))
+        val settings = src("ui/SettingsScreen.kt")
+        assertTrue("设置页有 glass 选项", settings.contains("\"glass\" to stringResource(R.string.widget_bg_glass)"))
+
+        // 布料溢出根治：card_frosted 的 bitmap 平铺层不被 layer-list 圆角裁剪，
+        // 换成带 outline 裁剪的 ClipImageView
+        val clip = src("widget/ClipImageView.kt")
+        assertTrue("RemoteView 注解（桌面进程可反射创建）", clip.contains("@RemoteViews.RemoteView"))
+        assertTrue("outline 圆角裁剪", clip.contains("clipToOutline") && clip.contains("setRoundRect"))
+        listOf("widget_week", "widget_today", "widget_habit", "widget_heatmap", "widget_clock").forEach { name ->
+            val layout = File(moduleRoot, "src/main/res/layout/$name.xml").readText()
+            assertTrue("$name 的 card_frosted 用 ClipImageView", layout.contains("com.xm.habit.widget.ClipImageView"))
+        }
+
+        // 星期点点尺寸分级：过去中号 / 当天大号 / 未来小号，变色逻辑不变
+        assertTrue(
+            "paintDots 支持 todayIndex",
+            kit.contains("fun paintDots(rv: RemoteViews, done: BooleanArray, skin: WidgetSkin, todayIndex: Int")
+        )
+        assertTrue("运行时改点点尺寸（API 31+）", kit.contains("setViewLayoutWidth"))
+        val week = src("widget/WeekWidgetProvider.kt")
+        assertTrue("周组件传入今天位置", week.contains("paintDots(rv, dots, skin, todayIdx)"))
+        val strings = res("values/strings.xml")
+        listOf("widget_bg_glass", "widget_glass_hint").forEach { key ->
+            assertTrue("缺字符串 $key", strings.contains("name=\"$key\""))
+        }
     }
 
     @Test

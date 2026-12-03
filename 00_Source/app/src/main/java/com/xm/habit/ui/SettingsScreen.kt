@@ -67,6 +67,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -108,7 +109,12 @@ private const val GITHUB_URL = "https://github.com/xm0710/XM-Habit"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(repo: Repository, onEditHabit: (String?) -> Unit, onOpenNotes: () -> Unit) {
+fun SettingsScreen(
+    repo: Repository,
+    onEditHabit: (String?) -> Unit,
+    onOpenNotes: () -> Unit,
+    onSubPageChange: (Boolean) -> Unit = {}
+) {
     val version by repo.version.collectAsState()
     val context = LocalContext.current
     // rememberSaveable：切语言会触发 Activity 重建，普通 remember 会丢掉二级页位置
@@ -116,6 +122,9 @@ fun SettingsScreen(repo: Repository, onEditHabit: (String?) -> Unit, onOpenNotes
 
     // 二级页先返回上一级（逐层返回）
     BackHandler(enabled = sub != null) { sub = null }
+
+    // 二级页开关上报给 AppRoot：二级页收起底部导航栏，返回设置列表时恢复
+    LaunchedEffect(sub) { onSubPageChange(sub != null) }
 
     val entries = listOf(
         SUB_HABITS to R.string.manage_habits,
@@ -754,8 +763,17 @@ private fun Widgets(repo: Repository) {
         SettingChoiceBlock(stringResource(R.string.widget_bg_style), listOf(
             "solid" to stringResource(R.string.widget_bg_solid),
             "blur" to stringResource(R.string.widget_bg_blur),
-            "frosted" to stringResource(R.string.widget_bg_frosted)
+            "frosted" to stringResource(R.string.widget_bg_frosted),
+            "glass" to stringResource(R.string.widget_bg_glass)
         ), bg) { bg = it; dirty = true }
+        if (bg == "glass") {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.widget_glass_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = Tone.muted
+            )
+        }
         SettingChoiceBlock(stringResource(R.string.widget_font_size), listOf(
             "small" to stringResource(R.string.font_small),
             "normal" to stringResource(R.string.font_normal),
@@ -803,6 +821,15 @@ private fun UpdatePanel(repo: Repository) {
     val dl by com.xm.habit.util.UpdateDownloader.state.collectAsState()
     // 安装权限引导：缺「安装未知应用」时先解释再跳系统设置（不静默跳页）
     var installPermPrompt by rememberSaveable { mutableStateOf(false) }
+    // 浏览器下载的包落在系统 Downloads，Android 13+ 读不到别的应用的非媒体文件，
+    // 所以不自动扫描，用 SAF 让用户选（零权限，全版本可用）
+    val pickApk = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            com.xm.habit.util.UpdateDownloader.installFromPickedUri(context, uri) {
+                installPermPrompt = true
+            }
+        }
+    }
     val tryInstall: (java.io.File) -> Unit = { file ->
         com.xm.habit.util.UpdateDownloader.installWithPermissionCheck(context, file) {
             installPermPrompt = true
@@ -894,6 +921,31 @@ private fun UpdatePanel(repo: Repository) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
+                // 失败出路：换镜像重试 / 浏览器拉取 / 从下载目录选包安装。
+                // release 为空（安装期错误）时这些按钮无法定位版本，只显示文案。
+                val failedRelease = d.release
+                if (failedRelease != null) {
+                    Row {
+                        TextButton(
+                            onClick = {
+                                com.xm.habit.util.UpdateDownloader.download(context, failedRelease, preferMirror = true)
+                            },
+                            enabled = !com.xm.habit.util.UpdateDownloader.isDownloading()
+                        ) { Text(stringResource(R.string.update_retry_mirror)) }
+                        TextButton(
+                            onClick = {
+                                com.xm.habit.util.UpdateDownloader.openInBrowser(context, failedRelease)
+                            }
+                        ) { Text(stringResource(R.string.update_browser_pull)) }
+                    }
+                    TextButton(
+                        onClick = {
+                            pickApk.launch(
+                                arrayOf("application/vnd.android.package-archive", "application/octet-stream")
+                            )
+                        }
+                    ) { Text(stringResource(R.string.update_pick_apk)) }
+                }
             }
             is com.xm.habit.util.UpdateDownloader.DownloadState.Done -> {
                 Spacer(Modifier.height(6.dp))

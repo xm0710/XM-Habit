@@ -223,6 +223,8 @@
     <string name="widget_bg_solid">纯色</string>
     <string name="widget_bg_blur">高斯模糊</string>
     <string name="widget_bg_frosted">磨砂玻璃</string>
+    <string name="widget_bg_glass">壁纸玻璃</string>
+    <string name="widget_glass_hint">玻璃背景取当前桌面壁纸：居中裁剪 → 预模糊 → 白蒙层 → 边缘折射与色散，静态烘焙。更换壁纸或调整组件尺寸后自动重新烘焙；受系统限制，壁纸不会跟随桌面滑动移动。</string>
     <string name="widget_font_size">字号</string>
     <string name="font_small">小</string>
     <string name="font_normal">标准</string>
@@ -302,6 +304,12 @@
     <string name="update_notify_channel">更新提醒</string>
     <string name="update_notify_title">更新包下载完成</string>
     <string name="update_notify_text">点击进入并安装 %s</string>
+    <string name="update_retry_mirror">换镜像重试</string>
+    <string name="update_browser_pull">浏览器拉取</string>
+    <string name="update_pick_apk">从下载目录选安装包</string>
+    <string name="update_pick_read_failed">无法读取所选安装包</string>
+    <string name="update_browser_hint">已跳转浏览器下载。完成后点浏览器的下载通知即可安装；也可回到「设置 → 检查更新」选包安装。</string>
+    <string name="update_browser_fallback">应用内两条通道都扛不住？可以先用浏览器下载（断网续传更稳），再回「检查更新」选包安装。</string>
     <string name="widgets_count">%1$d 种</string>
     <string name="habits_count">%1$d 个</string>
     <string name="language_note">其他语言会在翻译完成后开放，不放空选项。</string>

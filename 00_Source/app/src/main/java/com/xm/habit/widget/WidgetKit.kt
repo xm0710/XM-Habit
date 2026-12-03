@@ -33,6 +33,8 @@ import java.time.LocalDate
  *
  * 2. **不传位图。** RemoteViews 走 Binder（事务上限 1MB），一格一张 78×78 ARGB
  *    就是 24KB，8×7 的网格直接超限。圆角全部靠静态 drawable + `setColorFilter` 染色。
+ *    唯一例外：玻璃背景（glass 模式）整卡一张烘焙位图（≤480px ≈ 550KB），
+ *    由 GlassBackdrop 控制尺寸上限，见其头注释。
  *
  * 3. **隐藏用 INVISIBLE 不用 GONE。** GONE 在 LinearLayout 里不占位，
  *    格子会塌陷，网格与表头立刻错位。
@@ -75,18 +77,32 @@ object WidgetKit {
 
     // ---------- 外壳 ----------
 
-    /** 建一个组件视图并按用户选择的背景模式染卡片底色与描边。 */
-    fun shell(ctx: Context, layout: Int, skin: WidgetSkin): RemoteViews =
+    /** 玻璃模式的白边：1dp 描边染白（豆包定义 0.8~1.5px @ 40~70% 取 60%）。 */
+    private const val GLASS_RIM = 0x99FFFFFF.toInt()
+
+    /**
+     * 建一个组件视图并按用户选择的背景模式染卡片底色与描边。
+     *
+     * @param widgetId 玻璃模式按它取组件尺寸烘焙壁纸背景；拿不到 id 传 -1。
+     */
+    fun shell(ctx: Context, layout: Int, skin: WidgetSkin, widgetId: Int = -1): RemoteViews =
         RemoteViews(ctx.packageName, layout).apply {
             when (skin.bgMode) {
-                "frosted" -> {
-                    // 磨砂玻璃走独立 ImageView（不染色）：SRC_IN 染色会把所有层颜色
-                    // 换成主题色，白噪点/高光就全失效；且 card_bg 上残留的旧 filter
-                    // 会在视图复用时污染磨砂 drawable —— 两个 ImageView 物理隔离。
-                    setViewVisibility(R.id.card_bg, View.INVISIBLE)
-                    setViewVisibility(R.id.card_frosted, View.VISIBLE)
-                    setColorLayer(this, R.id.card_stroke, null)
+                "glass" -> {
+                    // 玻璃 = 壁纸烘焙位图（含蒙层/噪点/折射/色散/圆角 alpha）。
+                    // 读不到壁纸等失败时退回磨砂 drawable，不白屏。
+                    val bmp = GlassBackdrop.backdrop(ctx, widgetId)
+                    if (bmp == null) {
+                        paintFrosted(this)
+                    } else {
+                        setViewVisibility(R.id.card_bg, View.INVISIBLE)
+                        setViewVisibility(R.id.card_frosted, View.VISIBLE)
+                        setImageViewBitmap(R.id.card_frosted, bmp)
+                        // 白边在真实分辨率上以描边层绘制，比烘焙进位图更锐
+                        setColorLayer(this, R.id.card_stroke, GLASS_RIM)
+                    }
                 }
+                "frosted" -> paintFrosted(this)
                 else -> {
                     // solid / blur 都染主题色。显式切图，防止从 frosted 切回时
                     // 布局默认 src 与运行时状态不一致。
@@ -101,6 +117,21 @@ object WidgetKit {
                 }
             }
         }
+
+    /**
+     * 磨砂玻璃专用外壳：走独立 ImageView（不染色）。SRC_IN 染色会把所有层颜色
+     * 换成主题色，白噪点/高光就全失效；且 card_bg 上残留的旧 filter
+     * 会在视图复用时污染磨砂 drawable —— 两个 ImageView 物理隔离。
+     *
+     * 必须显式重置 src：launcher 复用视图树，从 glass 模式切回来时
+     * card_frosted 上还挂着上一版的壁纸烘焙位图，不重置就「切换模式不生效」。
+     */
+    private fun paintFrosted(rv: RemoteViews) {
+        rv.setViewVisibility(R.id.card_bg, View.INVISIBLE)
+        rv.setViewVisibility(R.id.card_frosted, View.VISIBLE)
+        rv.setImageViewResource(R.id.card_frosted, R.drawable.widget_card_frosted)
+        setColorLayer(rv, R.id.card_stroke, null)
+    }
 
 
     /**
@@ -322,8 +353,13 @@ object WidgetKit {
         }
     }
 
-    /** 周进度点：7 个点对应周一到周日，这天有任意打卡就实心。 */
-    fun paintDots(rv: RemoteViews, done: BooleanArray, skin: WidgetSkin) {
+    /**
+     * 周进度点：7 个点对应周一到周日，这天有任意打卡就实心。
+     *
+     * 尺寸分级（变色逻辑不变）：过去的日期中号、当天大号、未过小号。
+     * 改尺寸走 setViewLayoutWidth/Height（API 31+），低版本静默保留布局 XML 的 7dp。
+     */
+    fun paintDots(rv: RemoteViews, done: BooleanArray, skin: WidgetSkin, todayIndex: Int = -1) {
         for (i in 0..6) {
             val filled = done.getOrElse(i) { false }
             rv.setImageViewResource(
@@ -331,6 +367,15 @@ object WidgetKit {
                 if (filled) R.drawable.widget_dot_filled else R.drawable.widget_dot_outline
             )
             rv.setInt(DOT[i], "setColorFilter", if (filled) skin.accent else skin.cellStroke)
+            val dp = when {
+                i == todayIndex -> 10f
+                todayIndex >= 0 && i < todayIndex -> 7f
+                else -> 4f
+            }
+            runCatching {
+                rv.setViewLayoutWidth(DOT[i], dp, TypedValue.COMPLEX_UNIT_DIP)
+                rv.setViewLayoutHeight(DOT[i], dp, TypedValue.COMPLEX_UNIT_DIP)
+            }
         }
     }
 

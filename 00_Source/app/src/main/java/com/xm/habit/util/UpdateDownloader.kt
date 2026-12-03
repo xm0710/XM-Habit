@@ -65,8 +65,11 @@ object UpdateDownloader {
         /** 下载完成，file 为 APK 落盘路径。 */
         data class Done(val file: File, val tag: String) : DownloadState()
 
-        /** 失败。 */
-        data class Failed(val message: String) : DownloadState()
+        /**
+         * 失败。release 带回失败的版本信息：失败弹窗的「换镜像重试 / 浏览器拉取」
+         * 都需要它（UI 层的 found 可能已随页面重建丢失，不能依赖）。
+         */
+        data class Failed(val message: String, val release: UpdateChecker.Release? = null) : DownloadState()
     }
 
     /** 进程级作用域：更新页面的生命周期绑不住下载，也不该绑。 */
@@ -176,8 +179,11 @@ object UpdateDownloader {
      *
      * @param context 只用 applicationContext：这个引用会被进程级 scope 长期持有，
      *                传 Activity 会让它整个下载期间无法回收。
+     * @param preferMirror 失败后「换镜像重试」用：镜像源排到直链前面。
+     *                     应用内连直链带镜像都扛不住的网络，让浏览器/系统下载器
+     *                     用它们的断点续传去拱（见 [openInBrowser]）。
      */
-    fun download(context: Context, release: UpdateChecker.Release) {
+    fun download(context: Context, release: UpdateChecker.Release, preferMirror: Boolean = false) {
         val appContext = context.applicationContext
         synchronized(startLock) {
             val cur = _state.value
@@ -198,13 +204,15 @@ object UpdateDownloader {
                     }
                     if (release.apkUrl.isBlank()) {
                         // Saver 恢复路径可能绕过 UpdateChecker 的空串过滤（复审 G9）
-                        _state.value = DownloadState.Failed("下载地址无效，请重新检查更新")
+                        _state.value = DownloadState.Failed("下载地址无效，请重新检查更新", release)
                         return@launch
                     }
-                    // 镜像只对 GitHub 直链有意义，其他域不拼前缀
+                    // 镜像只对 GitHub 直链有意义，其他域不拼前缀。
+                    // preferMirror = 失败后「换镜像重试」：镜像排到最前面。
                     val sources = buildList {
+                        if (preferMirror && release.apkUrl.contains("github.com")) add(MIRROR_PREFIX + release.apkUrl)
                         add(release.apkUrl)
-                        if (release.apkUrl.contains("github.com")) add(MIRROR_PREFIX + release.apkUrl)
+                        if (!preferMirror && release.apkUrl.contains("github.com")) add(MIRROR_PREFIX + release.apkUrl)
                     }
                     val out = File(dir, "xmhabit-${release.tagName}.apk")
 
@@ -228,7 +236,7 @@ object UpdateDownloader {
                     var finished = false
                     for ((idx, url) in sources.withIndex()) {
                         try {
-                            downloadTo(url, out, release, viaMirror = idx > 0)
+                            downloadTo(url, out, release, viaMirror = url != release.apkUrl)
                             finished = true
                             break
                         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -248,7 +256,7 @@ object UpdateDownloader {
                     val self = currentCoroutineContext().job
                     if (activeJob !== self) return@launch
                     if (!finished) {
-                        _state.value = DownloadState.Failed(lastError?.message ?: "下载失败")
+                        _state.value = DownloadState.Failed(lastError?.message ?: "下载失败", release)
                         return@launch
                     }
                     completeDownload(appContext, out, release, toastRes = com.xm.habit.R.string.update_done_installed)
@@ -415,6 +423,68 @@ object UpdateDownloader {
             .setAutoCancel(true)
             .build()
         runCatching { nm.notify(NOTIFY_ID, notification) }
+    }
+
+    /**
+     * 浏览器拉取：跳系统浏览器直接打开 APK 直链。
+     *
+     * 为什么留这条通道：校园网这类「活着但抖」的网络下，应用内 HttpURLConnection
+     * 一断就得整包重来；浏览器/系统下载器有断点续传和系统级重试，扛得住。
+     * 下载完成后点浏览器通知即可装（浏览器身份发起，不受我们的权限链影响）；
+     * 也可以回到 App 用 [installFromPickedUri] 选包安装。
+     *
+     * @return true = 已拉起浏览器。前台发起 ACTION_VIEW，不涉及「后台弹窗」限制。
+     */
+    fun openInBrowser(context: Context, release: UpdateChecker.Release): Boolean {
+        if (release.apkUrl.isBlank()) return false
+        val appContext = context.applicationContext
+        val ok = runCatching {
+            appContext.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(release.apkUrl))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            true
+        }.getOrDefault(false)
+        if (ok) {
+            Toast.makeText(
+                appContext,
+                appContext.getString(com.xm.habit.R.string.update_browser_hint),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+        return ok
+    }
+
+    /**
+     * 安装用户从下载目录选中的 APK（SAF 文件选择器返回的 content:// Uri）。
+     *
+     * 浏览器下载的包落在系统 Downloads，Android 13+ 应用读不到别的应用的
+     * 非媒体文件，所以不搞自动扫描，直接 SAF 让用户选——零权限、全版本可用。
+     * 选中的包先拷到 cache 再走统一安装链路 [installWithPermissionCheck]。
+     *
+     * @param onNeedPermission 缺「安装未知应用」授权时的 UI 回调（弹解释弹窗）。
+     */
+    fun installFromPickedUri(context: Context, uri: Uri, onNeedPermission: () -> Unit) {
+        val appContext = context.applicationContext
+        val canRequest = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            appContext.packageManager.canRequestPackageInstalls()
+        if (!canRequest) {
+            onNeedPermission()
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val dst = File(appContext.cacheDir, "picked-update.apk")
+            val ok = runCatching {
+                appContext.contentResolver.openInputStream(uri)?.use { input ->
+                    dst.outputStream().use { input.copyTo(it) }
+                } != null && dst.length() > 0
+            }.getOrDefault(false)
+            if (ok) {
+                install(appContext, dst)
+            } else {
+                _state.value = DownloadState.Failed(appContext.getString(com.xm.habit.R.string.update_pick_read_failed))
+            }
+        }
     }
 
     /**

@@ -71,7 +71,7 @@ class WeekWidgetProvider : AppWidgetProvider() {
             WidgetKit.checkLayout(context, R.layout.widget_week_row)?.let { throw it }
 
             val skin = WidgetKit.skin(repo)
-            val rv = WidgetKit.shell(context, R.layout.widget_week, skin)
+            val rv = WidgetKit.shell(context, R.layout.widget_week, skin, widgetId)
             val start = WeekUtils.weekStart(repo.prefs.weekStart)
             val dates = WidgetData.weekDates(start)
 
@@ -140,11 +140,11 @@ class WeekWidgetProvider : AppWidgetProvider() {
             val skips = WidgetData.weekSkips(repo, dates)
             val habits = repo.habits(false)
 
-            // 7 个进度点 = 今天在这一周的位置：周一到今天都实心（周三亮 3 个）。
-            // 早先按「这天有打卡」点亮，结果周三只亮 2 个，看着像坏了。
+            // 7 个进度点：今天在周内的位置。尺寸分级（过去中/当天大/未来小），
+            // 变色不变：从周一开始到今天全实心，颜色随主题强调色。
             val todayIdx = dates.indexOfFirst { it.toString() == LocalDate.now().toString() }
             val dots = BooleanArray(7) { i -> todayIdx >= 0 && i <= todayIdx }
-            WidgetKit.paintDots(rv, dots, skin)
+            WidgetKit.paintDots(rv, dots, skin, todayIdx)
 
             val reached = habits.count {
                 WidgetData.weekDoneDays(it, dates, counts, skips) >= it.weeklyGoal

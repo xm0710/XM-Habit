@@ -21,8 +21,8 @@ android {
         applicationId = "app.sevengrid.clone"
         minSdk = 24
         targetSdk = 35
-        versionCode = 28
-        versionName = "1.16.0 beta 15"
+        versionCode = 30
+        versionName = "1.20.0"
     }
 
     testOptions {

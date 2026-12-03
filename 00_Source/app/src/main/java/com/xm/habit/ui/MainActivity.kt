@@ -161,6 +161,9 @@ fun AppRoot(
     var editorOpen by rememberSaveable { mutableStateOf(false) }
     var notesOpen by rememberSaveable { mutableStateOf(false) }
 
+    /** 设置二级页（主题/关于等）打开中：二级页是全屏内容，底栏收起，返回设置列表时恢复。 */
+    var settingsSubOpen by rememberSaveable { mutableStateOf(false) }
+
     /** 自动检测到的待提醒新版本：非空时弹更新预览窗。 */
     var updatePrompt by rememberSaveable(
         stateSaver = updatePromptSaver,
@@ -355,6 +358,12 @@ fun AppRoot(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error
                             )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                stringResource(R.string.update_browser_fallback),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         else -> {
                             if (r.notes.isNotBlank()) {
@@ -377,21 +386,45 @@ fun AppRoot(
                 }
             },
             confirmButton = {
-                val downloading = dl is com.xm.habit.util.UpdateDownloader.DownloadState.Progress
-                TextButton(
-                    onClick = {
-                        prefs.notifiedVersion = r.tagName
-                        com.xm.habit.util.UpdateDownloader.download(context, r)
-                        updatePrompt = null
-                    },
-                    enabled = !downloading
-                ) {
-                    Text(
-                        stringResource(
-                            if (downloading) R.string.update_download_prepare
-                            else R.string.update_install_now
+                // 失败态给两条出路：换镜像重试 / 浏览器拉取（校园网弱网两套抗抖机制互补）。
+                // release 为空（安装期错误等）时维持原有「立即更新」。
+                val failed = dl as? com.xm.habit.util.UpdateDownloader.DownloadState.Failed
+                val failedRelease = failed?.release
+                if (failedRelease != null) {
+                    Row {
+                        TextButton(
+                            onClick = {
+                                prefs.notifiedVersion = r.tagName
+                                com.xm.habit.util.UpdateDownloader.download(context, failedRelease, preferMirror = true)
+                                updatePrompt = null
+                            }
+                        ) { Text(stringResource(R.string.update_retry_mirror)) }
+                        TextButton(
+                            onClick = {
+                                prefs.notifiedVersion = r.tagName
+                                if (com.xm.habit.util.UpdateDownloader.openInBrowser(context, failedRelease)) {
+                                    updatePrompt = null
+                                }
+                            }
+                        ) { Text(stringResource(R.string.update_browser_pull)) }
+                    }
+                } else {
+                    val downloading = dl is com.xm.habit.util.UpdateDownloader.DownloadState.Progress
+                    TextButton(
+                        onClick = {
+                            prefs.notifiedVersion = r.tagName
+                            com.xm.habit.util.UpdateDownloader.download(context, r)
+                            updatePrompt = null
+                        },
+                        enabled = !downloading
+                    ) {
+                        Text(
+                            stringResource(
+                                if (downloading) R.string.update_download_prepare
+                                else R.string.update_install_now
+                            )
                         )
-                    )
+                    }
                 }
             },
             dismissButton = {
@@ -405,7 +438,9 @@ fun AppRoot(
 
     Scaffold(
         bottomBar = {
-            XMBottomBar(current = tab, onSelect = { tab = it })
+            // 设置二级页（主题、关于、更新管理等）打开时收起底栏：
+            // 二级页有自己的返回栏，底部再压一条浮动胶囊既挡内容又暗示「还能切 tab」。
+            if (!settingsSubOpen) XMBottomBar(current = tab, onSelect = { tab = it })
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -415,7 +450,8 @@ fun AppRoot(
                 "settings" -> SettingsScreen(
                     repo,
                     onEditHabit = { id -> editorId = id ?: "new"; editorOpen = true },
-                    onOpenNotes = { notesOpen = true }
+                    onOpenNotes = { notesOpen = true },
+                    onSubPageChange = { settingsSubOpen = it }
                 )
                 else -> HomeScreen(
                     repo,

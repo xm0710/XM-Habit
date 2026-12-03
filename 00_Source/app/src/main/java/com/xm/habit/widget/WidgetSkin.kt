@@ -38,7 +38,7 @@ data class WidgetSkin(
     val divider: Int,
     /** 热力 5 级：0 = 无记录 */
     val heat: IntArray,
-    /** 背景模式：solid 纯色 / blur 高斯模糊 / frosted 磨砂玻璃 */
+    /** 背景模式：solid 纯色 / blur 高斯模糊 / frosted 磨砂玻璃 / glass 壁纸玻璃（GlassBackdrop 烘焙） */
     val bgMode: String = "solid",
     /** 字号缩放（1f = 布局 XML 默认值）；运行时经 setTextViewTextSize 应用。 */
     val fontScale: Float = 1f,

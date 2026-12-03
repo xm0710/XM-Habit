@@ -1,15 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  组件背景 · 磨砂玻璃（毛玻璃，Frosted Glass）。
+  组件背景 · 磨砂玻璃（毛玻璃，Frosted Glass）· 真实素材版。
 
-  用户定义的完整配方：高斯模糊 + 半透底色（白蒙版）+ 细微噪点颗粒 + 高光描边，
-  重点不是单纯"糊"，而是隔着一块有质感的玻璃。
+  v1 手搓噪点被用户否了（"像高斯模糊，只是单纯透明"）——均匀细噪点没有
+  真实玻璃的漫反射颗粒感。v2 换成 GitHub 真实纹理素材双层叠加：
 
-  四层结构（自下而上）：
     1. 柔光斑 —— 模拟被揉开的模糊背景（高斯模糊的手感）
-    2. 白色半透蒙版 —— 玻璃的底色
-    3. 噪点颗粒 —— widget_noise.png 4-12% 微透明噪点平铺，玻璃的漫反射质感
-    4. 顶部高光渐变 + 细白描边 —— 玻璃边缘的漫反射高光
+    2. 白色半透蒙版 —— 玻璃的底色（70%→60%，给颗粒让出表现空间）
+    3. 粗颗粒层 widget_frost_grain.png —— 真实喷砂玻璃纹理
+       （Transparent Textures / Subtle Patterns "sandpaper"，CC BY-SA 3.0，
+        近白色、自带约 50% 平均透明度，颗粒均匀有雾感，是磨砂的主体）
+    4. 细噪层 widget_noise.png —— 细凸点纹理（tactile-noise-light，
+        alpha 已预乘 55%），给粗颗粒加底味，两层叠出立体感
+    5. 顶部高光渐变 + 细白描边（调淡）—— 玻璃边缘的漫反射高光
 
   ⚠️ 本 drawable 不被染色（frosted 分支直接显示）：
   SRC_IN 染色会把所有层的颜色都替换成主题色，白噪点和高光就全部失效了。
@@ -43,21 +46,28 @@
                 android:endColor="#00F3DFD8" />
         </shape>
     </item>
-    <!-- ② 白色半透蒙版 -->
+    <!-- ② 白色半透蒙版（60%，调淡让颗粒透出来） -->
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="20dp" />
-            <solid android:color="#B3FFFFFF" />
+            <solid android:color="#99FFFFFF" />
         </shape>
     </item>
-    <!-- ③ 噪点颗粒（平铺 PNG） -->
+    <!-- ③ 粗颗粒：真实喷砂玻璃纹理（磨砂主体） -->
+    <item>
+        <bitmap
+            android:src="@drawable/widget_frost_grain"
+            android:tileModeX="repeat"
+            android:tileModeY="repeat" />
+    </item>
+    <!-- ④ 细噪底味（alpha 预乘 55% 的细凸点） -->
     <item>
         <bitmap
             android:src="@drawable/widget_noise"
             android:tileModeX="repeat"
             android:tileModeY="repeat" />
     </item>
-    <!-- ④a 顶部高光：玻璃漫反射 -->
+    <!-- ⑤a 顶部高光：玻璃漫反射 -->
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="20dp" />
@@ -69,11 +79,11 @@
                 android:endColor="#00FFFFFF" />
         </shape>
     </item>
-    <!-- ④b 高光描边 -->
+    <!-- ⑤b 高光描边（59%→25%，调淡） -->
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="20dp" />
-            <stroke android:width="1dp" android:color="#59FFFFFF" />
+            <stroke android:width="1dp" android:color="#40FFFFFF" />
         </shape>
     </item>
 </layer-list>

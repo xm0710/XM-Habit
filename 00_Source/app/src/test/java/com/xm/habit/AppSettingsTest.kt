@@ -71,10 +71,11 @@ class AppSettingsTest {
     @Test
     fun `unreleased builds use beta naming`() {
         val g = gradle()
-        // 不锁具体编号（每版都会变），只守规则：未敲定正式版前必须是 x.y.z beta N
+        // 不锁具体编号（每版都会变），只守规则：测试期 x.y.z beta N，用户拍板后
+        // 允许 x.y.z 正式版（如 v1.20.0）——除此之外的命名一律不许
         assertTrue(
-            "版本号必须是 x.y.z beta N 形式",
-            Regex("""versionName = "\d+\.\d+\.\d+ beta \d+"""").containsMatchIn(g)
+            "版本号必须是 x.y.z 或 x.y.z beta N 形式",
+            Regex("""versionName = "\d+\.\d+\.\d+( beta \d+)?"""").containsMatchIn(g)
         )
         assertTrue(
             "versionCode 必须是数字",

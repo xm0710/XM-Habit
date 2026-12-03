@@ -55,7 +55,7 @@ class ClockWidgetProvider : AppWidgetProvider() {
 
         fun build(context: Context, repo: Repository, widgetId: Int): RemoteViews {
             val skin = WidgetKit.skin(repo)
-            val rv = WidgetKit.shell(context, R.layout.widget_clock, skin)
+            val rv = WidgetKit.shell(context, R.layout.widget_clock, skin, widgetId)
 
             val now = LocalTime.now()
             val today = LocalDate.now()
