@@ -622,6 +622,15 @@ object WidgetKit {
     /**
      * 统一更新入口：构建 → inflate 自检 → 三级降级 → 写入桌面。
      *
+     * 自检三档（互斥，优先级从上到下）：
+     * - checkLayoutId 非空：只验布局合法性（[checkLayout]，不带任何 action）。
+     *   含 collection（ListView + setRemoteAdapter）的组件必须用这档——完整 apply
+     *   在 App 侧必抛 ActionException「ListView can't use method with RemoteViews」，
+     *   那不是渲染问题，是 setRemoteAdapter 本身无法离屏 apply（v1.21 beta3
+     *   误伤小米的真凶：小米周组件全部降级成灰字）。
+     * - checkInflate=true：完整 apply 自检（静态 RemoteViews 用）。
+     * - 都不给：跳过自检。
+     *
      * 降级链：业务布局 → 纯文字布局（widget_text）→ 系统布局（android.R.layout）。
      * 任何一级出问题都不会把「载入窗口小部件时出现问题」留给用户。
      */
@@ -631,11 +640,16 @@ object WidgetKit {
         widgetId: Int,
         tag: String,
         checkInflate: Boolean = true,
+        checkLayoutId: Int? = null,
         build: () -> RemoteViews
     ) {
         val rv = runCatching(build).fold(
             onSuccess = { candidate ->
-                val err = if (checkInflate) check(ctx, candidate) else null
+                val err = when {
+                    checkLayoutId != null -> checkLayout(ctx, checkLayoutId)
+                    checkInflate -> check(ctx, candidate)
+                    else -> null
+                }
                 if (err == null) {
                     candidate
                 } else {

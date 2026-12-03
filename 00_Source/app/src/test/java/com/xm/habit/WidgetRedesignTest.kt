@@ -55,7 +55,19 @@ class WidgetRedesignTest {
         assertTrue("VIVO/OriginOS 兼容判定", kit.contains("MANUFACTURER") && kit.contains("vivo"))
         val week = src("widget/WeekWidgetProvider.kt")
         assertTrue("静态降级分支存在", week.contains("R.id.week_static"))
-        assertTrue("静态模式没有 adapter 可以做完整自检", week.contains("checkInflate = !WidgetKit.collectionBroken()"))
+        assertTrue(
+            "collection 模式只关完整自检（布局自检在 build 内）",
+            week.contains("checkInflate = false")
+        )
+        assertTrue(
+            "静态模式可以做完整自检",
+            week.contains("WidgetKit.update(context, manager, id, \"week\") { build(context, repo, id) }")
+        )
+        assertFalse(
+            "禁止按厂商开关完整自检——collection 的 setRemoteAdapter 无法离屏 apply，" +
+                "完整自检会把小米等正常设备的周组件误降级成灰字（beta3 事故）",
+            week.contains("checkInflate = !WidgetKit.collectionBroken()")
+        )
         assertTrue("静态模式行渲染走共享逻辑", week.contains("WeekRows.render"))
         val layout = res("layout/widget_week.xml")
         assertTrue("布局里有静态容器", layout.contains("@+id/week_static"))

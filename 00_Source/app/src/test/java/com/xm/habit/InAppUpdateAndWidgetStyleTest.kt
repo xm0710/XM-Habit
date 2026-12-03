@@ -1,5 +1,6 @@
 package com.xm.habit
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -146,6 +147,28 @@ class InAppUpdateAndWidgetStyleTest {
         val strings = res("values/strings.xml")
         listOf("update_announcement_title", "update_announcement_tag", "update_announcement_empty")
             .forEach { key -> assertTrue("缺字符串 $key", strings.contains("name=\"$key\"")) }
+    }
+
+    @Test
+    fun `installed or superseded apk files are cleaned up automatically`() {
+        val dl = src("util/UpdateDownloader.kt")
+        assertTrue("pending 版本不高于已装版本 = 已安装/被超越，自动清理", dl.contains("pendingCode <= localCode"))
+        assertTrue("版本比对用 parseVersionCode（tag 与 versionName 同口径）", dl.contains("UpdateChecker.parseVersionCode(prefs.pendingTag)"))
+        assertTrue("清扫孤儿安装包（往期版本、SAF 残留）", dl.contains("private fun sweep"))
+        assertTrue("清扫安装流程的缓存临时副本", dl.contains("cacheDir, \"install\""))
+        assertTrue("失效/损坏的 pending 文件也删掉不留残骸", dl.contains("f.delete()"))
+        assertTrue("启动即触发后台清理", src("XMHabitApp.kt").contains("UpdateDownloader.cleanupAsync"))
+        // 版本语义回归：同版本 beta 包与已装版本判定为「已安装」
+        assertEquals(
+            "v1.21-beta2 与已装 1.21 beta 2 同版本",
+            com.xm.habit.domain.UpdateChecker.parseVersionCode("1.21 beta 2"),
+            com.xm.habit.domain.UpdateChecker.parseVersionCode("v1.21-beta2")
+        )
+        assertTrue(
+            "正式版高于同版本 beta",
+            com.xm.habit.domain.UpdateChecker.parseVersionCode("v1.21") >
+                com.xm.habit.domain.UpdateChecker.parseVersionCode("v1.21-beta2")
+        )
     }
 
     @Test

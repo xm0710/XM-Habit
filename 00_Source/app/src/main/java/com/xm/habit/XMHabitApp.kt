@@ -18,6 +18,9 @@ class XMHabitApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // 启动即复核待安装状态：pending 包版本不高于已装版本 = 装过了，
+        // 旧安装包（含往期残留、安装缓存副本）自动清掉，不占存储
+        UpdateDownloader.cleanupAsync(this)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: android.app.Activity) {
                 startedActivities++

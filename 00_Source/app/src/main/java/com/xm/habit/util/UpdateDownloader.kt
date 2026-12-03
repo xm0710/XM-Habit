@@ -107,24 +107,74 @@ object UpdateDownloader {
 
     /**
      * 复核「待安装」状态：启动 / 进入更新管理时调用。
-     * 文件还在且大小对得上 → 状态回到 Ready；丢了/大小不对 → 判失效，清掉 pending。
-     * hash 不在这里逐字节重算（12MB 每次进面板都读一遍太重），
-     * 下载完成时已验过，日常只做秒级的大小比对。
+     * ① pending 版本 ≤ 当前已装版本 → **已安装或被超越**：包没有存在意义，
+     *    自动删文件清状态（用户规格：更新完自动清理旧安装包）；
+     * ② 文件还在且大小对得上 → 状态回到 Ready；
+     * ③ 丢了/大小不对 → 判失效，清掉 pending，绝不拉安装器。
+     * 同时顺手清扫下载目录里的孤儿安装包与安装缓存副本（见 [sweep]）。
      */
     fun refreshPending(context: Context, prefs: Prefs) {
         synchronized(startLock) {
             if (_state.value is DownloadState.Progress) return
+            val appContext = context.applicationContext
             val path = prefs.pendingPath
-            if (path.isBlank()) return
+            if (path.isBlank()) {
+                sweep(appContext, null, alsoCache = true)
+                return
+            }
             val f = File(path)
-            if (f.exists() && (prefs.pendingSize <= 0 || f.length() == prefs.pendingSize)) {
-                _state.value = DownloadState.Ready(f, prefs.pendingTag)
-            } else {
-                // 失效：不拉安装器，状态回退
+            // 版本比对：pending 包已经不比手机上装的版本新 = 装过了或被新版本超越
+            val pendingCode = UpdateChecker.parseVersionCode(prefs.pendingTag)
+            val localCode = runCatching {
+                UpdateChecker.parseVersionCode(
+                    appContext.packageManager
+                        .getPackageInfo(appContext.packageName, 0).versionName ?: ""
+                )
+            }.getOrDefault(-1)
+            if (pendingCode > 0 && localCode > 0 && pendingCode <= localCode) {
+                f.delete()
                 prefs.clearPending()
                 _state.value = DownloadState.Idle
+                sweep(appContext, null, alsoCache = true)
+                return
+            }
+            if (f.exists() && (prefs.pendingSize <= 0 || f.length() == prefs.pendingSize)) {
+                _state.value = DownloadState.Ready(f, prefs.pendingTag)
+                // Ready 保留期间不动缓存副本：系统安装器可能正要读它
+                sweep(appContext, f, alsoCache = false)
+            } else {
+                // 失效：不拉安装器，状态回退，损坏文件一并删掉
+                f.delete()
+                prefs.clearPending()
+                _state.value = DownloadState.Idle
+                sweep(appContext, null, alsoCache = true)
             }
         }
+    }
+
+    /**
+     * 自动清扫（用户规格：更新完自动清理往期或已安装的安装包）：
+     * - 下载目录里除 keep 外的所有安装包：往期版本的 xmhabit-*.apk、SAF 选包残留；
+     * - 上次安装流程拷到 cacheDir/install 的临时副本——仅在 alsoCache=true
+     *   （当前没有任何待安装包）时才清：Ready 期间系统安装器可能正要读它。
+     * keep = null 表示当前没有任何要保留的包，全清。
+     */
+    private fun sweep(context: Context, keep: File?, alsoCache: Boolean) {
+        runCatching {
+            updateDir(context).listFiles()?.forEach {
+                if (keep == null || it.absolutePath != keep.absolutePath) it.delete()
+            }
+            if (alsoCache) File(File(context.cacheDir, "install").apply { mkdirs() }, "update.apk").delete()
+        }
+    }
+
+    /**
+     * 启动时异步清理（App.onCreate 调用）：装完更新回来打开 App，
+     * 旧安装包就在后台静默扫掉了，不需要用户进更新管理面板。
+     */
+    fun cleanupAsync(context: Context) {
+        val appContext = context.applicationContext
+        scope.launch(Dispatchers.IO) { refreshPending(appContext, appPrefs(appContext)) }
     }
 
     /**

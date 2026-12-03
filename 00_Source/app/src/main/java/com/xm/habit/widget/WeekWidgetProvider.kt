@@ -40,11 +40,7 @@ class WeekWidgetProvider : AppWidgetProvider() {
             if (repo == null) {
                 manager.updateAppWidget(id, WidgetKit.fallback(context, msg))
             } else {
-                // 静态模式（OriginOS 兼容）没有 setRemoteAdapter，可以做完整自检；
-                // collection 模式只能验布局本身（见 build 内注释）
-                WidgetKit.update(context, manager, id, "week", checkInflate = !WidgetKit.collectionBroken()) {
-                    build(context, repo, id)
-                }
+                refresh(context, manager, id, repo)
             }
         }
     }
@@ -57,8 +53,25 @@ class WeekWidgetProvider : AppWidgetProvider() {
         newOptions: Bundle
     ) {
         val repo = runCatching { RepoHolder.get(context) }.getOrNull() ?: return
-        WidgetKit.update(context, manager, widgetId, "week", checkInflate = !WidgetKit.collectionBroken()) {
-            build(context, repo, widgetId)
+        refresh(context, manager, widgetId, repo)
+    }
+
+    /**
+     * 周组件自检档位（v1.21 beta3 教训）：
+     * - 静态模式（OriginOS）：没有 setRemoteAdapter，可以完整 apply 自检；
+     * - collection 模式：完整 apply 在 App 侧**必抛** ActionException
+     *   「ListView can't use method with RemoteViews: setRemoteViewsAdapterIntent」
+     *   —— setRemoteAdapter 无法离屏 apply，这不是渲染问题，误开完整自检会把
+     *   小米等正常设备上的周组件全部降级成灰字。布局合法性由 build() 里的
+     *   [WidgetKit.checkLayout] 覆盖（ScrollView 这类非白名单 View 在那里就会炸）。
+     */
+    private fun refresh(context: Context, manager: AppWidgetManager, id: Int, repo: Repository) {
+        if (WidgetKit.collectionBroken()) {
+            WidgetKit.update(context, manager, id, "week") { build(context, repo, id) }
+        } else {
+            WidgetKit.update(context, manager, id, "week", checkInflate = false) {
+                build(context, repo, id)
+            }
         }
     }
 
@@ -73,8 +86,9 @@ class WeekWidgetProvider : AppWidgetProvider() {
         private const val MIN_WITH_HEADER_DP = 106
 
         fun build(context: Context, repo: Repository, widgetId: Int): RemoteViews {
-            // 含 ListView 的布局不做完整 apply 自检（setRemoteAdapter 会去 bindService），
-            // 只验布局本身能否被 RemoteViews 接受 —— ScrollView 这类非白名单 View 在这里就会炸
+            // 含 ListView 的布局不能完整 apply 自检（setRemoteAdapter 无法离屏 apply，
+            // 必抛 ActionException），只验布局本身能否被 RemoteViews 接受 ——
+            // ScrollView 这类非白名单 View 在这里就会炸
             WidgetKit.checkLayout(context, R.layout.widget_week)?.let { throw it }
             WidgetKit.checkLayout(context, R.layout.widget_week_row)?.let { throw it }
 
