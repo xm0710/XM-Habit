@@ -19,8 +19,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -132,9 +134,19 @@ fun inlineMarkdown(text: String): AnnotatedString = buildAnnotatedString {
     }
 }
 
-/** 渲染整段 Markdown。公告/说明类文本统一走这里。 */
+/**
+ * 渲染整段 Markdown。公告 / 说明 / 笔记等所有"大量文字"统一走这里。
+ *
+ * @param bodyStyle 正文字号档：默认 bodyMedium；辅助说明类小字传 bodySmall。
+ * @param bodyColor 正文颜色：默认 [Tone.strong]；辅助说明传 [Tone.muted]。
+ */
 @Composable
-fun MarkdownText(markdown: String, modifier: Modifier = Modifier) {
+fun MarkdownText(
+    markdown: String,
+    modifier: Modifier = Modifier,
+    bodyStyle: TextStyle = MaterialTheme.typography.bodyMedium,
+    bodyColor: Color = Tone.strong
+) {
     val blocks = remember(markdown) { parseMarkdown(markdown) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         blocks.forEach { block ->
@@ -168,8 +180,8 @@ fun MarkdownText(markdown: String, modifier: Modifier = Modifier) {
                     Spacer(Modifier.width(8.dp))
                     Text(
                         inlineMarkdown(block.text),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Tone.strong
+                        style = bodyStyle,
+                        color = bodyColor
                     )
                 }
 
@@ -179,14 +191,14 @@ fun MarkdownText(markdown: String, modifier: Modifier = Modifier) {
                 ) {
                     Text(
                         block.marker,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = bodyStyle,
                         color = Tone.muted,
                         modifier = Modifier.width(22.dp)
                     )
                     Text(
                         inlineMarkdown(block.text),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Tone.strong
+                        style = bodyStyle,
+                        color = bodyColor
                     )
                 }
 
@@ -206,7 +218,7 @@ fun MarkdownText(markdown: String, modifier: Modifier = Modifier) {
                     Spacer(Modifier.width(8.dp))
                     Text(
                         inlineMarkdown(block.text),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = bodyStyle,
                         color = Tone.muted
                     )
                 }
@@ -219,8 +231,8 @@ fun MarkdownText(markdown: String, modifier: Modifier = Modifier) {
 
                 is MdBlock.Paragraph -> Text(
                     inlineMarkdown(block.text),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Tone.strong,
+                    style = bodyStyle,
+                    color = bodyColor,
                     modifier = Modifier.padding(vertical = 1.dp)
                 )
             }

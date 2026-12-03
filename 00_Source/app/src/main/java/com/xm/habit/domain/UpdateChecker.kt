@@ -220,6 +220,58 @@ object UpdateChecker {
             .filter { it.apkUrl.isNotBlank() }
             .maxByOrNull { it.versionCode }
 
+    // ---------------- 开发者测试通道（alpha） ----------------
+
+    /**
+     * alpha 序号：`v1.22-alpha3` / `1.22 alpha 3` → 3；不含 alpha → -1。
+     *
+     * 为什么需要它：[parseVersionCode] 把所有 alpha 都压到 0 档（保证低于同版本 beta），
+     * 于是 alpha2 和 alpha3 算出来一模一样，无法判断谁更新。开发者通道只能在
+     * 版本基线之外再比一个序号。
+     */
+    fun alphaSeq(tag: String): Int {
+        if (!tag.contains("alpha", ignoreCase = true)) return -1
+        return Regex("""alpha[\s._-]*(\d+)""", RegexOption.IGNORE_CASE)
+            .find(tag)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+    }
+
+    /**
+     * tag 归一化：`v1.22-alpha3`、`1.22 alpha 3`、`1.22_alpha_3` 视为同一个版本。
+     * 本地 versionName 和远端 tagName 写法不同，直接字符串比较会永远"不相等"。
+     */
+    private fun normTag(tag: String): String =
+        tag.trim().trimStart('v', 'V').lowercase().replace(Regex("""[\s._-]+"""), "")
+
+    /** 开发者通道排序键：先比版本基线，再比 alpha 序号（同基线内 alpha3 > alpha2）。 */
+    private fun alphaRank(tag: String): Long =
+        parseVersionCode(tag).toLong() * 1000L + alphaSeq(tag).coerceAtLeast(0)
+
+    /** 开发者通道挑选：只在 alpha 系列里挑序号最高的那条。 */
+    fun pickBestAlpha(json: String, baseUrl: String = "https://github.com"): Release? =
+        splitTopLevelObjects(json)
+            .mapNotNull { parseRelease(it, baseUrl) }
+            .filter { it.apkUrl.isNotBlank() && alphaSeq(it.tagName) >= 0 }
+            .maxByOrNull { alphaRank(it.tagName) }
+
+    /**
+     * 开发者通道是否该更新：
+     *  - 远程不是 alpha → 不管；
+     *  - 远程和本地就是同一个版本 → 不提示（否则每次检查都弹一次自己）；
+     *  - 本地不是 alpha（beta/正式版）→ 允许切过去，这是自测的常规操作；
+     *  - 本地也是 alpha → 同基线比序号，跨基线比版本。
+     */
+    fun hasAlphaUpdate(remote: Release, localTag: String): Boolean {
+        val seq = alphaSeq(remote.tagName)
+        if (seq < 0) return false
+        if (normTag(remote.tagName) == normTag(localTag)) return false
+        val localSeq = alphaSeq(localTag)
+        if (localSeq < 0) return true
+        val remoteBase = parseVersionCode(remote.tagName)
+        val localBase = parseVersionCode(localTag)
+        if (remoteBase != localBase) return remoteBase > localBase
+        return seq > localSeq
+    }
+
     /** 把 JSON 数组拆成顶层对象（跳过字符串内的括号，能正确处理转义引号）。 */
     private fun splitTopLevelObjects(json: String): List<String> {
         val out = mutableListOf<String>()

@@ -144,7 +144,7 @@ class InAppUpdateAndWidgetStyleTest {
         assertTrue("静默刷新后原地更新", panel.contains("announcement = r.tagName to r.notes"))
         assertTrue("本次检查结果优先", panel.contains("found?.tagName ?: announcement.first"))
         val main = src("ui/MainActivity.kt")
-        assertTrue("启动自动检查也落公告缓存", main.contains("REPO, localCode, prefs"))
+        assertTrue("启动自动检查也落公告缓存", main.contains("localTag = versionName"))
         val strings = res("values/strings.xml")
         listOf("update_announcement_title", "update_announcement_tag", "update_announcement_empty")
             .forEach { key -> assertTrue("缺字符串 $key", strings.contains("name=\"$key\"")) }
@@ -348,9 +348,10 @@ class InAppUpdateAndWidgetStyleTest {
     @Test
     fun `alpha2 bottom bar slim and full screen slide keeps direction`() {
         val main = src("ui/MainActivity.kt")
-        assertTrue("底栏瘦身到 56dp", main.contains("val barHeight = 56.dp"))
+        // alpha3 起再瘦一档到 48dp 下限，并彻底删掉指示器小横条（它和文字抢位置）
+        assertTrue("底栏不低于 48dp", main.contains("heightIn(min = barMinHeight)"))
         assertTrue("底栏不再按压缩放", !main.substringAfter("private fun XMBottomBar").contains(".pressScale("))
-        assertTrue("指示器细化到 2dp", main.contains(".size(width = indicatorWidth, height = 2.dp)"))
+        assertFalse("指示器小横条已删除", main.contains("navIndicatorX"))
         assertTrue("整屏转场关尺寸过渡", main.contains("spec using null"))
         val anim = src("ui/Anim.kt")
         assertTrue("前进从右整屏进入", anim.contains("if (forward) width else -width"))
@@ -412,5 +413,121 @@ class InAppUpdateAndWidgetStyleTest {
         assertTrue("列表按 sort_order 排", repo.contains("\"sort_order, created_at\""))
         assertTrue("排序逐条落库", repo.contains("put(\"sort_order\", index)"))
         assertTrue("排序后通知刷新", repo.contains("fun reorderHabits(ids: List<String>)"))
+    }
+
+    // ---------- v1.22 alpha 3 ----------
+
+    @Test
+    fun `alpha3 bottom bar slims down and drops the indicator bar`() {
+        val main = src("ui/MainActivity.kt")
+        assertFalse("小横条指示器已删除", main.contains("navIndicatorX"))
+        assertFalse("不再引用指示器宽度", main.contains("indicatorWidth"))
+        assertTrue("栏高以 48dp 为下限", main.contains("val barMinHeight = Size.touch"))
+        assertTrue("不写死高度，字体放大也不裁切", main.contains("heightIn(min = barMinHeight)"))
+        assertTrue("图标收到 18dp", main.contains("Modifier.size(18.dp)"))
+        assertTrue("图标槽收到 26dp", main.contains("val slot = 26.dp"))
+        assertTrue("热区恒为 48dp", main.contains("heightIn(min = Size.touch)"))
+        assertTrue("标签降一档到 labelSmall", main.contains("MaterialTheme.typography.labelSmall"))
+        assertTrue(
+            "涟漪用主色 10%，不再默认近黑",
+            main.contains("MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)")
+        )
+    }
+
+    @Test
+    fun `alpha3 fast tapping cannot invert the slide direction`() {
+        val main = src("ui/MainActivity.kt")
+        // 方向必须由 AnimatedContent 的真实出入状态现算
+        assertTrue(
+            "方向取自 initialState/targetState",
+            main.contains("tabOrder.indexOf(initialState)") && main.contains("tabOrder.indexOf(targetState)")
+        )
+        assertFalse("旧的延迟基线已移除", main.contains("var lastTabIndex"))
+        assertTrue("连点节流常量", main.contains("TAB_SWITCH_THROTTLE_MS"))
+        assertTrue("节流真的生效", main.contains("now - lastTabSwitchAt >= TAB_SWITCH_THROTTLE_MS"))
+    }
+
+    @Test
+    fun `alpha3 every bar grows with the shared animation`() {
+        val anim = src("ui/Anim.kt")
+        assertTrue("公用生长函数", anim.contains("fun barGrowProgress(target: Float, index: Int = 0): Float"))
+        assertTrue("首次从 0 长起", anim.contains("val effective = if (grown) target.coerceIn(0f, 1f) else 0f"))
+        assertTrue("错峰沿用统一口径", anim.contains("staggerDelayMs(index, reduced)"))
+
+        val stats = src("ui/StatsScreen.kt")
+        assertTrue("统计页走公用件", stats.contains("= barGrowProgress(target, index)"))
+        assertTrue("情绪条有生长", stats.contains("grownProgress(((r.mood ?: 0) / 5f)"))
+
+        val home = src("ui/HomeScreen.kt")
+        assertTrue("本周进度条也走生长动画", home.contains("barGrowProgress("))
+    }
+
+    @Test
+    fun `alpha3 stats and settings have sub page transitions`() {
+        val stats = src("ui/StatsScreen.kt")
+        assertTrue("统计页包了 AnimatedContent", stats.contains("label = \"statsSub\""))
+        assertTrue("用 id 做动画键，不用 Habit 对象", stats.contains("targetState = openedId"))
+        assertTrue("详情自右推入", stats.contains("slideInHorizontally(initialOffsetX = { subWidth })"))
+
+        val settings = src("ui/SettingsScreen.kt")
+        assertTrue("设置页包了 AnimatedContent", settings.contains("label = \"settingsSub\""))
+        assertTrue("列表抽成独立 Composable", settings.contains("private fun SettingsListColumn("))
+        assertFalse("旧的 if + return 直接替换已移除", settings.contains("if (sub != null) {\n        val titleRes"))
+    }
+
+    @Test
+    fun `alpha3 widget materials collapse to three and future dots use gray stroke`() {
+        val settings = src("ui/SettingsScreen.kt")
+        val bgBlock = settings.substringAfter("widget_bg_style").substringBefore("), bg)")
+        assertEquals("材质只剩 3 个按钮", 3, Regex("R.string.widget_bg_").findAll(bgBlock).count())
+        assertFalse("高斯模糊按钮已移除", bgBlock.contains("widget_bg_blur"))
+
+        val prefs = src("data/Prefs.kt")
+        assertTrue("老 blur 配置归一为纯色", prefs.contains("null, \"blur\" -> \"solid\""))
+
+        val skin = src("widget/WidgetSkin.kt")
+        assertTrue("新增未来点描边色", skin.contains("val upcomingDot: Int"))
+        assertTrue("灰色 = 中性色 30% 混合", skin.contains("upcomingDot = mix(bg, on, 0.30f)"))
+
+        val kit = src("widget/WidgetKit.kt")
+        assertTrue("未来日期走灰描边", kit.contains("upcoming -> skin.upcomingDot"))
+        assertTrue("未来 = 今天之后", kit.contains("val upcoming = todayIndex >= 0 && i > todayIndex"))
+    }
+
+    @Test
+    fun `alpha3 long text goes through markdown renderer`() {
+        val notes = src("ui/NotesScreen.kt")
+        assertTrue("笔记正文走 Markdown", notes.contains("MarkdownText("))
+
+        val settings = src("ui/SettingsScreen.kt")
+        assertTrue("关于说明走 Markdown", settings.contains("stringResource(R.string.about_desc)"))
+        assertTrue("玻璃说明走 Markdown", settings.contains("stringResource(R.string.widget_glass_hint)"))
+
+        val md = src("ui/MarkdownText.kt")
+        assertTrue("可调正文字号", md.contains("bodyStyle: TextStyle"))
+        assertTrue("可调正文颜色", md.contains("bodyColor: Color"))
+
+        val strings = res("values/strings.xml")
+        assertTrue("玻璃说明改成列表排版", strings.contains("widget_glass_hint\">- **取图**"))
+    }
+
+    @Test
+    fun `alpha3 developer channel unlocks alpha with password once`() {
+        val settings = src("ui/SettingsScreen.kt")
+        assertTrue("有开发者区块", settings.contains("private fun DevChannelCard(repo: Repository)"))
+        assertTrue("密码为 1222", settings.contains("DEV_CHANNEL_PASSWORD = \"1222\""))
+        assertTrue("密码输入用数字密码键盘", settings.contains("KeyboardType.NumberPassword"))
+        assertTrue("验证通过即持久化", settings.contains("repo.prefs.devAlphaChannel = true"))
+        assertTrue("检查更新带通道参数", settings.contains("devAlpha = dev"))
+
+        val prefs = src("data/Prefs.kt")
+        assertTrue("激活状态持久化（仅验证一次）", prefs.contains("var devAlphaChannel: Boolean"))
+
+        val dl = src("util/UpdateDownloader.kt")
+        assertTrue("下载器支持 alpha 通道", dl.contains("devAlpha: Boolean = false"))
+        assertTrue("alpha 走独立挑选", dl.contains("UpdateChecker.pickBestAlpha(json)"))
+
+        val main = src("ui/MainActivity.kt")
+        assertTrue("启动自动检查也跟随通道", main.contains("devAlpha = prefs.devAlphaChannel"))
     }
 }

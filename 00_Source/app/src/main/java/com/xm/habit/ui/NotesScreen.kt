@@ -58,7 +58,13 @@ fun NotesScreen(repo: Repository, onBack: () -> Unit) {
                         .padding(vertical = 10.dp)
                 ) {
                     Text("${n.date} · $habitName", style = MaterialTheme.typography.labelMedium)
-                    Text(n.note, style = MaterialTheme.typography.bodyMedium)
+                    // 笔记是最典型的「大量文字」场景：用户会写多段、列点、加粗重点。
+                    // 统一走 Markdown 渲染，纯文本内容表现与原来的 Text 一致（就是一段正文），
+                    // 写了语法则自动排版，不写也不会有多余符号漏出来。
+                    MarkdownText(
+                        n.note,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
                 }
             }
         }

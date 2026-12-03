@@ -494,13 +494,10 @@ private fun WeekProgressCard(reached: Int, habitCount: Int, daysWithCheck: Int, 
                 )
             }
             Spacer(Modifier.height(Space.x2))
-            // 进度条 500ms FastOutSlowIn；数字 400ms 滚动（reduced motion 下都缩短）
-            val progress by animateFloatAsState(
-                targetValue = if (habitCount == 0) 0f else (reached.toFloat() / habitCount).coerceIn(0f, 1f),
-                animationSpec = if (LocalMotion.current.reduced)
-                    tween(AppAnim.REDUCED)
-                else tween(AppAnim.PROGRESS, easing = AppAnim.fastOutSlowIn),
-                label = "weekProgress"
+            // 进度条也走公用的柱状生长动画：进页面从 0 长到当前比例，
+            // 打卡后只平滑过渡到新值（不重播）。reduced motion 下自动降级。
+            val progress = barGrowProgress(
+                if (habitCount == 0) 0f else (reached.toFloat() / habitCount).coerceIn(0f, 1f)
             )
             Box(
                 Modifier

@@ -96,10 +96,13 @@ jobs:
           NOTES: ${{ steps.notes.outputs.notes }}
         run: |
           set -euo pipefail
-          # beta 版本自动标记为预发布，正式版保持 latest
+          # beta / alpha / rc 一律标记为预发布，正式版保持 latest。
+          # 大小写不敏感匹配：GitHub 的 "Latest" 只认非预发布，漏判 alpha 会让
+          # 自测包被顶到 Release 页面最上面，普通用户点进去就是绕过通道装 alpha。
           PRE=""
-          case "$TAG" in
-            *beta*|*Beta*|*BETA*) PRE="--prerelease" ;;
+          TAG_LC="$(printf '%s' "$TAG" | tr '[:upper:]' '[:lower:]')"
+          case "$TAG_LC" in
+            *beta*|*alpha*|*rc[0-9]*) PRE="--prerelease" ;;
           esac
 
           # 把 APK 的 SHA-256 追加到发布说明末尾：App 内更新校验用

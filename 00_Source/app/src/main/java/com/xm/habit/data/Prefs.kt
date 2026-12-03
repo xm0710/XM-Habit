@@ -93,7 +93,14 @@ class Prefs(context: Context) {
 
     /** 小组件背景：solid 纯色 / blur 高斯模糊 / frosted 磨砂玻璃（壁纸透出）。 */
     var widgetBg: String
-        get() = sp.getString("widget_bg", "solid") ?: "solid"
+        get() = when (val v = sp.getString("widget_bg", "solid")) {
+            // v1.22 alpha 3：材质收成 3 种（纯色 / 磨砂玻璃 / 壁纸玻璃）。
+            // 被删掉的 "blur" 与 "solid" 在 WidgetKit 里走的是同一段「染主题色」代码
+            // （RemoteViews 拿不到真模糊的壁纸），渲染出来几乎没差别，
+            // 摆两个按钮等于让用户选了个寂寞。老用户存过的 blur 一律按纯色处理。
+            null, "blur" -> "solid"
+            else -> v
+        }
         set(value) = sp.edit().putString("widget_bg", value).apply()
 
     /** 小组件字号：small / normal / large。 */
@@ -114,6 +121,17 @@ class Prefs(context: Context) {
     var updateSource: String
         get() = sp.getString("update_source", "github") ?: "github"
         set(value) = sp.edit().putString("update_source", value).apply()
+
+    /**
+     * 开发者测试通道：密码验证一次通过后置 true，之后不再询问。
+     *
+     * 开启后「检查更新」改为只看 alpha 系列 release（自测包），
+     * 并且允许从 beta/正式版降级切到 alpha——这是自测场景的刚需，
+     * 普通用户的版本比较永远认为 alpha 低于同版本 beta，收不到 alpha 提示。
+     */
+    var devAlphaChannel: Boolean
+        get() = sp.getBoolean("dev_alpha_channel", false)
+        set(value) = sp.edit().putBoolean("dev_alpha_channel", value).apply()
 
     // ---- 「待安装」包的持久化状态机（无包 → 下载中 → 待安装 → 已安装/失效）----
 

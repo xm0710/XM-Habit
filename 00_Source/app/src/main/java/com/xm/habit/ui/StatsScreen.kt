@@ -2,8 +2,14 @@ package com.xm.habit.ui
 
 import android.graphics.Color.parseColor
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -76,26 +82,11 @@ private fun heatScale(): List<Color> {
 }
 
 /**
- * 柱状条生长进度：首次绘制从 0 长到 [target]，800ms FastOutSlowIn，
- * 多根柱子按 [index] 错峰 40ms（封顶 8 项）；数据更新时只平滑过渡到新值，不重播生长。
- * reduced motion 下退化为 150ms 淡入式过渡。
+ * 柱状条生长进度：实现已提到 [barGrowProgress]（公用件，周视图进度条也用它）。
+ * 这里保留转发只是为了让调用点读起来更短，语义完全一致。
  */
 @Composable
-private fun grownProgress(target: Float, index: Int = 0): Float {
-    var grown by remember { mutableStateOf(false) }
-    val reduced = LocalMotion.current.reduced
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(staggerDelayMs(index, reduced).toLong().coerceAtLeast(0))
-        grown = true
-    }
-    val effective = if (grown) target.coerceIn(0f, 1f) else 0f
-    return animateFloatAsState(
-        targetValue = effective,
-        animationSpec = if (reduced) tween(AppAnim.REDUCED)
-        else tween(AppAnim.CHART_GROW, easing = AppAnim.fastOutSlowIn),
-        label = "barGrow"
-    ).value
-}
+private fun grownProgress(target: Float, index: Int = 0): Float = barGrowProgress(target, index)
 
 /** 单个习惯的全部统计（卡片正面与详情页共用，避免两处口径不一致）。 */
 private data class HabitFacts(
@@ -142,22 +133,58 @@ fun StatsScreen(repo: Repository) {
     val today = LocalDate.now()
     val monday = WeekUtils.dates(today, WeekUtils.WEEK_START).first()
 
-    if (opened != null) {
-        HabitDetail(
-            repo = repo,
-            habit = opened,
-            today = today,
-            monday = monday,
-            onBack = { openedId = null }
-        )
-    } else {
-        StatsList(
-            repo = repo,
-            habits = habits,
-            today = today,
-            monday = monday,
-            onOpen = { openedId = it.id }
-        )
+    /*
+     * 列表 ⇄ 详情补转场（用户反馈「统计没有进入二级动画」）。
+     *
+     * 语义做成和主 tab 一致的空间关系：详情从右侧整屏推进，返回时右侧整屏退出，
+     * 列表只在原地让位——「从哪来、回哪去」，不玩淡入淡出那种没有方向感的切页。
+     * targetState 用 openedId 而不是 Habit 对象：Habit 是 data class，打卡后
+     * 对象内容变化会让 AnimatedContent 误以为换了一页，重新播一次转场。
+     */
+    val subWidth = androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics.widthPixels
+    val motion = LocalMotion.current
+    AnimatedContent(
+        targetState = openedId,
+        transitionSpec = {
+            val opening = targetState != null
+            val enter = if (motion.reduced) {
+                fadeIn(animationSpec = tween(AppAnim.REDUCED))
+            } else if (opening) {
+                slideInHorizontally(initialOffsetX = { subWidth }) +
+                    fadeIn(animationSpec = tween(AppAnim.PAGE))
+            } else {
+                fadeIn(animationSpec = tween(AppAnim.PAGE))
+            }
+            val exit = if (motion.reduced) {
+                fadeOut(animationSpec = tween(AppAnim.REDUCED))
+            } else if (opening) {
+                fadeOut(animationSpec = tween(AppAnim.PAGE))
+            } else {
+                slideOutHorizontally(targetOffsetX = { subWidth }) +
+                    fadeOut(animationSpec = tween(AppAnim.PAGE))
+            }
+            (enter togetherWith exit) using null
+        },
+        label = "statsSub"
+    ) { id ->
+        val habit = habits.firstOrNull { it.id == id }
+        if (habit != null) {
+            HabitDetail(
+                repo = repo,
+                habit = habit,
+                today = today,
+                monday = monday,
+                onBack = { openedId = null }
+            )
+        } else {
+            StatsList(
+                repo = repo,
+                habits = habits,
+                today = today,
+                monday = monday,
+                onOpen = { openedId = it.id }
+            )
+        }
     }
 }
 
@@ -170,7 +197,16 @@ private fun StatsList(
     monday: LocalDate,
     onOpen: (Habit) -> Unit
 ) {
-    val facts = habits.associate { it.id to factsOf(repo, it, today, monday) }
+    /*
+     * 数据算一次就够：转场期间新旧两页会同时组合，factsOf 是「每个习惯查一遍打卡」，
+     * 不加 remember 的话这 280ms 里列表要查两遍库（N 个习惯 × 2），
+     * 正是之前周视图切页掉帧的同一类问题。
+     *
+     * habits 本身来自 remember(version)，版本一变就是新实例，天然充当失效信号。
+     */
+    val facts = remember(habits, today, monday) {
+        habits.associate { it.id to factsOf(repo, it, today, monday) }
+    }
     val grandTotal = facts.values.sumOf { it.totalChecks }
 
     Column(
@@ -202,7 +238,8 @@ private fun StatsList(
             Spacer(Modifier.height(Space.x3))
         }
 
-        val reviews = repo.reviews().take(8).reversed()
+        // 同上：给心情回顾也加 remember，避免转场/滚动时反复查库
+        val reviews = remember(habits) { repo.reviews().take(8).reversed() }
         if (reviews.isNotEmpty()) {
             Spacer(Modifier.height(Space.x2))
             Text(stringResource(R.string.mood_recent_weeks), style = MaterialTheme.typography.titleMedium)

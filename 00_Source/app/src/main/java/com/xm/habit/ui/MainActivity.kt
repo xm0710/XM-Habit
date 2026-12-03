@@ -14,7 +14,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -26,8 +25,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,8 +34,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -92,6 +91,14 @@ data class Incoming(val deepLink: String? = null, val fileUri: Uri? = null)
 
 /** 自动检查更新的最小间隔：6 小时。手动「检查更新」不受限。 */
 private const val AUTO_UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
+
+/**
+ * 底栏连点节流窗口（ms）。
+ * 整屏滑动的页面转场是 280ms；120ms 内再点一次基本都是误触/连击，
+ * 直接丢弃。留着不管的话，第二段转场会在第一段走了一半时插进来，
+ * 用户看到的就是「刚滑到一半又往回折」的错乱感。
+ */
+private const val TAB_SWITCH_THROTTLE_MS = 120L
 
 /** 更新弹窗状态的 Saver：跨 Activity 重建保留（自动检查已节流，丢窗不会再提醒）。 */
 private val updatePromptSaver = Saver<com.xm.habit.domain.UpdateChecker.Release?, List<String>>(
@@ -166,10 +173,19 @@ fun AppRoot(
     var tab by rememberSaveable {
         mutableStateOf(if (prefs.startTab in listOf("week", "today", "stats", "settings")) prefs.startTab else "week")
     }
-    // 页面转场方向：记录上一次 tab 索引，前进右进左出、后退左进右出（空间一致）
+    /*
+     * 页面转场方向（v1.22 alpha 3 重做）。
+     *
+     * 旧实现把方向存在 lastTabIndex 里、由 LaunchedEffect(tab) 延后更新：
+     * 快速连点时两帧内 lastTabIndex 还是旧值，第二次点击的方向就判错了，
+     * 于是出现「新页从右边进、旧页也从右边出」这种两张页同向滑的覆盖冲突。
+     * 现在方向完全由 AnimatedContent 的 initialState / targetState 现算，
+     * 永远描述真实发生的那一次切换，连点多少次都不会错。
+     */
     val tabOrder = listOf("week", "today", "stats", "settings")
-    var lastTabIndex by rememberSaveable { mutableStateOf(tabOrder.indexOf(tab).coerceAtLeast(0)) }
-    val forward = tabOrder.indexOf(tab) >= lastTabIndex
+    // 连点节流：120ms 内的重复点击直接忽略（误触多半落在这个区间），
+    // 避免一次滑动还没走完就叠上下一段，动画队列越积越乱。
+    var lastTabSwitchAt by remember { mutableStateOf(0L) }
     var editorId by rememberSaveable { mutableStateOf<String?>(null) }
     var editorOpen by rememberSaveable { mutableStateOf(false) }
     var notesOpen by rememberSaveable { mutableStateOf(false) }
@@ -261,7 +277,12 @@ fun AppRoot(
         }.getOrDefault("")
         val localCode = com.xm.habit.domain.UpdateChecker.parseVersionCode(versionName)
         val release = com.xm.habit.util.UpdateDownloader.check(
-            com.xm.habit.domain.UpdateChecker.REPO, localCode, prefs
+            com.xm.habit.domain.UpdateChecker.REPO,
+            localCode,
+            prefs,
+            // 开发者通道激活时，启动自动检查也只查 alpha，行为和手动检查保持一致
+            devAlpha = prefs.devAlphaChannel,
+            localTag = versionName
         )
         // notifiedVersion 防止每次启动都弹同一个版本；用户「忽略」或「更新」后都记录
         if (release != null && release.tagName != prefs.notifiedVersion) {
@@ -290,7 +311,17 @@ fun AppRoot(
         bottomBar = {
             // 设置二级页（主题、关于、更新管理等）打开时收起底栏：
             // 二级页有自己的返回栏，底部再压一条浮动胶囊既挡内容又暗示「还能切 tab」。
-            if (!settingsSubOpen) XMBottomBar(current = tab, onSelect = { tab = it })
+            if (!settingsSubOpen) XMBottomBar(
+                current = tab,
+                onSelect = { key ->
+                    val now = android.os.SystemClock.uptimeMillis()
+                    // 同一 tab 重复点不做任何事（省一次空转场），节流窗口内的快速连点也丢掉
+                    if (key != tab && now - lastTabSwitchAt >= TAB_SWITCH_THROTTLE_MS) {
+                        lastTabSwitchAt = now
+                        tab = key
+                    }
+                }
+            )
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -301,13 +332,16 @@ fun AppRoot(
                 transitionSpec = {
                     // 整屏滑动时关掉尺寸过渡：否则每帧都要测量两个全屏页，
                     // 叠加周视图 N 个格子重排 = 切页掉帧
+                    val from = tabOrder.indexOf(initialState).coerceAtLeast(0)
+                    val to = tabOrder.indexOf(targetState).coerceAtLeast(0)
                     val spec = if (motion.reduced) {
                         // 系统「移除动画」：只淡入淡出，零位移
                         fadeIn(animationSpec = tween(AppAnim.REDUCED)) togetherWith
                             fadeOut(animationSpec = tween(AppAnim.REDUCED))
                     } else {
-                        AppAnim.enterHorizontal(width, forward) togetherWith
-                            AppAnim.exitHorizontal(width, forward)
+                        // 前进：新页自右入、旧页向左出；后退：反之（空间一致）
+                        AppAnim.enterHorizontal(width, forward = to >= from) togetherWith
+                            AppAnim.exitHorizontal(width, forward = to >= from)
                     }
                     spec using null
                 },
@@ -331,8 +365,6 @@ fun AppRoot(
                     )
                 }
             }
-            // 转场结束后更新方向基线（用副作用，避免影响 transitionSpec 读取时机）
-            LaunchedEffect(tab) { lastTabIndex = tabOrder.indexOf(tab).coerceAtLeast(0) }
         }
     }
 
@@ -363,17 +395,15 @@ fun AppRoot(
 private data class NavItem(val key: String, val labelRes: Int, val icon: ImageVector)
 
 /**
- * 底部导航：浮动胶囊栏 + 滑动指示器。
+ * 底部导航：浮动胶囊栏。
  *
- * 早先是「每个 tab 自己画圆底」：切换时圆底硬生生出现/消失、图标和文字瞬间变色，
- * 完全没有过渡，观感就是闪一下。现在改成：
- *
- * 1. 全场只有一个实心圆，用弹簧动画在四个 tab 之间平移（滑动指示器）
- * 2. 图标 tint / 文字颜色走 animateColorAsState 渐变
- * 3. 选中图标 1.0、未选中 0.86，让"选中"有落点
- *
- * 指示器是绝对定位的，所以它和图标必须共用同一个 36dp 槽位、同一个 top 偏移，
- * 否则圆和图标会错开 —— 这是这类滑动指示器最容易翻车的地方。
+ * v1.22 alpha 3 按用户反馈重做：
+ * 1. **删掉滑动小横条**。它压在文字上方、跟着弹簧平移，视觉上和标签抢位置，
+ *    选中态交给「图标变色 + 轻微放大 + 文字变主色」已经足够；
+ * 2. **整条瘦一圈**：栏高 56 → 48dp、图标 20 → 18dp、标签 labelMedium → labelSmall、
+ *    图标槽 32 → 26dp，横向边距 16 → 20dp。原来那套在 6.x 寸屏上像一条面包；
+ * 3. **按压不再发黑**：M3 默认 ripple 取 contentColor（onSurface = 近黑），
+ *    在浅色主题下按下去就是一块墨。改成主色 10% 的淡色涟漪，反馈在但不脏。
  */
 @Composable
 private fun XMBottomBar(current: String, onSelect: (String) -> Unit) {
@@ -384,52 +414,40 @@ private fun XMBottomBar(current: String, onSelect: (String) -> Unit) {
         NavItem("settings", R.string.tab_settings, Icons.Filled.Settings)
     )
     val index = items.indexOfFirst { it.key == current }.coerceAtLeast(0)
-    var draggingTab by remember { mutableStateOf(false) }
-    // 瘦身后 56dp：仍高于 48dp 触控下限，但不再吃掉两行内容
-    val barHeight = 56.dp
+    /*
+     * 尺寸（v1.22 alpha 3 再瘦一档）：
+     *
+     * 栏高用 heightIn(min) 而不是固定 height。48dp 刚好是触控下限，
+     * 但「图标槽 + 标签行高」在字体被系统放大到 1.3 倍时会超过 48dp，
+     * 固定高度会直接把标签底部切掉（48 = 4 + 32 + 2 + 15 只剩 1dp 余量）。
+     * 现在只保证"不低于 48dp"，内容多一点就自然撑开。
+     *
+     * 槽位 32 → 26dp、图标 20 → 18dp、标签 labelMedium → labelSmall，
+     * 三项合起来才是"变小"的观感；只改其中一项用户是感知不到的。
+     */
+    val barMinHeight = Size.touch      // 48dp
     val inset = Space.x1
-    val slot = Size.x2 + Space.x1   // 36dp：指示器和图标共用的槽位
-    val slotTop = Space.x1          // 4dp：槽位相对栏顶的偏移，两边必须一致
+    val slot = 26.dp
 
     Box(
         Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = Space.x4, vertical = Space.x1)
+            .padding(horizontal = Space.x5, vertical = Space.x1)
     ) {
-        BoxWithConstraints(
+        Box(
             Modifier
                 .fillMaxWidth()
-                .height(barHeight)
+                .heightIn(min = barMinHeight)
                 .shadow(8.dp, RoundedCornerShape(Radius.pill), clip = false)
                 .clip(RoundedCornerShape(Radius.pill))
                 .background(MaterialTheme.colorScheme.surface)
         ) {
-            val itemWidth = (maxWidth - inset * 2) / items.size
-
-            // 滑动 TAB 指示器：2dp 高、16dp 宽的细条，比原先 3dp×28dp 收敛一档。
-            // spring(0.85, 400) ≈ 280ms 吸附；拖动时走 snap 完全跟手，松手才启用弹簧。
-            val motion = LocalMotion.current
-            val indicatorWidth = 16.dp
-            val indicatorX by animateDpAsState(
-                targetValue = inset + itemWidth * index + (itemWidth - indicatorWidth) / 2,
-                animationSpec = if (motion.reduced || draggingTab)
-                    androidx.compose.animation.core.snap()
-                else spring(dampingRatio = 0.85f, stiffness = 400f),
-                label = "navIndicatorX"
-            )
-
-            Box(
-                Modifier
-                    .offset(x = indicatorX, y = barHeight - Space.x2)
-                    .size(width = indicatorWidth, height = 2.dp)
-                    .clip(RoundedCornerShape(1.dp))
-                    .background(MaterialTheme.colorScheme.primary)
-            )
-
             Row(
-                Modifier.fillMaxSize().padding(horizontal = inset),
-                verticalAlignment = Alignment.Top
+                // 不加垂直 padding：胶囊高度就交给下面每个 item 的 48dp 热区决定，
+                // 这样"栏高 = 触控下限"是最省的写法，再加一圈 padding 就又胖回去了
+                Modifier.fillMaxWidth().padding(horizontal = inset),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 items.forEachIndexed { i, item ->
                     val selected = i == index
@@ -455,30 +473,30 @@ private fun XMBottomBar(current: String, onSelect: (String) -> Unit) {
                     Column(
                         Modifier
                             .weight(1f)
-                            .fillMaxHeight()          // 56dp 栏高仍 > 48dp 触控下限
+                            .heightIn(min = Size.touch)   // 热区恒 ≥48dp，不随字体缩放缩水
                             .clip(RoundedCornerShape(Radius.pill))
-                            // 底栏不再套 pressScale：整条缩放 + 大 ripple 在窄栏上显得臃肿，
-                            // 保留 ripple 作即时反馈即可
+                            // 淡色涟漪：主色 10%，按下去是"回应"不是"一块墨"
                             .clickable(
                                 interactionSource = navInteraction,
-                                indication = androidx.compose.material3.ripple()
+                                indication = androidx.compose.material3.ripple(
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                                )
                             ) { onSelect(item.key) }
-                            .semantics { contentDescription = navLabel }
-                            .padding(top = slotTop),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .semantics { contentDescription = navLabel },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
                     ) {
                         Box(Modifier.size(slot), contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = item.icon,
                                 contentDescription = null,
                                 tint = iconTint,
-                                modifier = Modifier.size(20.dp).scale(iconScale)
+                                modifier = Modifier.size(18.dp).scale(iconScale)
                             )
                         }
-                        Spacer(Modifier.height(2.dp))
                         Text(
                             stringResource(item.labelRes),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall,
                             color = labelColor
                         )
                     }

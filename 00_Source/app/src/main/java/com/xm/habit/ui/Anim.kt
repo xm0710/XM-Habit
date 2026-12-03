@@ -21,10 +21,13 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -100,7 +103,36 @@ object AppAnim {
     val fadeOnlyOut: ExitTransition = fadeOut(animationSpec = tween(REDUCED))
 }
 
-/** 系统「移除动画 / 动画时长缩放」状态；Compose 动画自己不读它，必须显式传。 */
+/**
+ * 柱状 / 进度条的生长进度（0 → target）。
+ *
+ * 用户要求「只要是有柱状图的地方，都要带上柱状图生长的微动画」——所以做成公用件：
+ *  - 首次进入组合：从 0 长到目标值，[AppAnim.CHART_GROW] 800ms，多根条按 [index] 错峰 40ms（封顶 8 项）；
+ *  - 之后数据变化：只在两个目标值之间平滑过渡，**不重播**生长（否则每打一次卡都"重新长一遍"，很吵）；
+ *  - 「系统移除动画」：退化成 [AppAnim.REDUCED] 的即时过渡。
+ *
+ * 实现要点：`grown` 只翻一次车（false→true），目标值再变也不回 0。
+ */
+@Composable
+fun barGrowProgress(target: Float, index: Int = 0): Float {
+    var grown by remember { mutableStateOf(false) }
+    val reduced = LocalMotion.current.reduced
+    LaunchedEffect(Unit) {
+        if (!reduced) kotlinx.coroutines.delay(staggerDelayMs(index, reduced).toLong())
+        grown = true
+    }
+    val effective = if (grown) target.coerceIn(0f, 1f) else 0f
+    return animateFloatAsState(
+        targetValue = effective,
+        animationSpec = if (reduced) tween(AppAnim.REDUCED)
+        else tween(AppAnim.CHART_GROW, easing = AppAnim.fastOutSlowIn),
+        label = "barGrow"
+    ).value
+}
+
+/**
+ * 系统「移除动画 / 动画时长缩放」状态；Compose 动画自己不读它，必须显式传。
+ */
 @Stable
 data class MotionPrefs(val reduced: Boolean, val durationScale: Float) {
     /** 把时长换算成系统缩放后的值（系统设为 0 时直接最小帧）。 */

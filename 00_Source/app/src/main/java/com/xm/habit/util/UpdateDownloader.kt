@@ -196,12 +196,16 @@ object UpdateDownloader {
      * 检查更新（挂起函数，调用方放在自己的 IO 上下文里）。
      * @param prefs 传了就把最新 Release 的公告正文落库（即使没有新版——
      *              更新管理面板底部的「更新公告」要一直能显示最新一版说明）
+     * @param devAlpha 开发者测试通道：只在 alpha 系列里挑，且允许从 beta/正式版切过去
+     * @param localTag 本机版本名（如 `1.22 alpha 2`），devAlpha 下用来判断"是不是同一个包"
      * @return 检测到的新版本；null = 无更新 / 请求失败
      */
     suspend fun check(
         repo: String,
         localCode: Int,
-        prefs: Prefs? = null
+        prefs: Prefs? = null,
+        devAlpha: Boolean = false,
+        localTag: String = ""
     ): UpdateChecker.Release? =
         withContext(Dispatchers.IO) {
             var conn: HttpURLConnection? = null
@@ -218,11 +222,17 @@ object UpdateDownloader {
                 } else ""
 
                 if (code == 200 && json.isNotBlank()) {
-                    // 用列表接口挑最高版本，才能覆盖 beta（预发布）版本
-                    val r = UpdateChecker.pickBest(json)
+                    // 用列表接口挑最高版本，才能覆盖 beta / alpha（预发布）版本
+                    val r = if (devAlpha) UpdateChecker.pickBestAlpha(json) else UpdateChecker.pickBest(json)
                     // 公告缓存与「是否有新版」无关：只要有 Release 就同步正文
                     if (r != null && prefs != null) prefs.saveUpdateNotes(r.tagName, r.notes)
-                    if (r != null && UpdateChecker.hasUpdate(r.versionCode, localCode) && r.apkUrl.isNotBlank()) r else null
+                    when {
+                        r == null || r.apkUrl.isBlank() -> null
+                        // 开发者通道：alpha 不走普通版本比较（alpha 永远低于同版本 beta）
+                        devAlpha -> if (UpdateChecker.hasAlphaUpdate(r, localTag)) r else null
+                        UpdateChecker.hasUpdate(r.versionCode, localCode) -> r
+                        else -> null
+                    }
                 } else null
             } catch (e: Exception) {
                 null

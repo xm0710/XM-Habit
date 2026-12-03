@@ -33,6 +33,15 @@ data class WidgetSkin(
     val cellFill: Int,
     /** 未完成格子上的文字 */
     val cellMarkOff: Int,
+    /**
+     * 「本周还没到」的日期点描边色（顶栏最小号 4dp 圆点）。
+     *
+     * 用户要求把它的颜色从默认中性描边里单独拎出来。选**灰**不选褐：褐色在暖白 /
+     * 苔绿两套主题里会和习惯色、强调色撞成一片，灰色在四套主题里都能稳稳表达
+     * 「这一天还没发生」。浓度比 [cellStroke] 高一档（30% vs 20%）：圆点只有 4dp，
+     * 20% 在浅色主题上几乎看不见，等于「未来几天」整段空白。
+     */
+    val upcomingDot: Int,
     /** 已完成格子上的文字/勾 */
     val cellMarkOn: Int,
     val divider: Int,
@@ -68,6 +77,8 @@ data class WidgetSkin(
                 cellStroke = mix(bg, on, 0.20f),
                 cellFill = mix(bg, on, 0.07f),
                 cellMarkOff = muted,
+                // 「本周还没到」的日期点：中性灰，比 cellStroke 深一档（4dp 太小，淡了等于没有）
+                upcomingDot = mix(bg, on, 0.30f),
                 // widgetCheck 在浅色主题是白、深色主题是墨，正好是"实心格上的前景色"
                 cellMarkOn = p.widgetCheck.toArgb(),
                 divider = mix(bg, on, 0.08f),

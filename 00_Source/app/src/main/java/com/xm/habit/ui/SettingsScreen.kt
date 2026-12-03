@@ -10,12 +10,17 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
@@ -153,39 +159,102 @@ fun SettingsScreen(
         SUB_ABOUT to R.string.about
     )
 
-    if (sub == SUB_NOTES) {
-        onOpenNotes()
-        sub = null
-    }
-
-    if (sub != null) {
-        val titleRes = entries.firstOrNull { it.first == sub }?.second ?: R.string.settings
-        Scaffold(
-            topBar = {
-                CenterAlignedTopAppBar(
-                    title = { Text(stringResource(titleRes)) },
-                    navigationIcon = { IconButton(onClick = { sub = null }) { Text("←") } }
-                )
+    /*
+     * 设置列表 ⇄ 二级页补转场（用户反馈「设置没有进入二级动画」）。
+     *
+     * 和主 tab / 统计详情同一套空间语义：二级页自右整屏推入，返回时整屏退出，
+     * 列表页只在原地让位。旧实现是 `if (sub != null) { ...; return }` 直接换页面，
+     * 点进去"啪"一下就变了，层级感全靠底栏突然消失来提示。
+     *
+     * AnimatedContent 的 key 用 sub（String），不要传内容数据：
+     * 传对象的话任何数据变化都会被当成"换了一页"，转场反复重播。
+     *
+     * 注意「笔记」不是设置内的二级页，它是 App 层的全屏页（NotesScreen）。
+     * 所以点击时直接把 SUB_NOTES 分流出去，绝不让它进 sub——
+     * 否则 AnimatedContent 会先渲染一帧空的笔记页、再被置回 null，闪一下白。
+     */
+    val subWidth = LocalContext.current.resources.displayMetrics.widthPixels
+    val motion = LocalMotion.current
+    AnimatedContent(
+        targetState = sub,
+        transitionSpec = {
+            val opening = targetState != null
+            val enter = if (motion.reduced) {
+                fadeIn(animationSpec = tween(AppAnim.REDUCED))
+            } else if (opening) {
+                slideInHorizontally(initialOffsetX = { subWidth }) +
+                    fadeIn(animationSpec = tween(AppAnim.PAGE))
+            } else {
+                fadeIn(animationSpec = tween(AppAnim.PAGE))
             }
-        ) { padding ->
-            Column(Modifier.padding(padding).padding(16.dp).verticalScroll(rememberScrollState())) {
-                when (sub) {
-                    SUB_HABITS -> ManageHabits(repo, onEditHabit)
-                    SUB_THEMES -> Themes(repo)
-                    SUB_WEEKSTART -> WeekStart()
-                    SUB_LANGUAGE -> Language(repo)
-                    SUB_REMINDERS -> Reminders(repo)
-                    SUB_DATA -> DataPanel(repo)
-                    SUB_WIDGETS -> Widgets(repo)
-                    SUB_UPDATE -> UpdatePanel(repo)
-                    SUB_APPNAME -> AppNamePanel(repo)
-                    SUB_ABOUT -> About(repo)
+            val exit = if (motion.reduced) {
+                fadeOut(animationSpec = tween(AppAnim.REDUCED))
+            } else if (opening) {
+                fadeOut(animationSpec = tween(AppAnim.PAGE))
+            } else {
+                slideOutHorizontally(targetOffsetX = { subWidth }) +
+                    fadeOut(animationSpec = tween(AppAnim.PAGE))
+            }
+            (enter togetherWith exit) using null
+        },
+        label = "settingsSub"
+    ) { current ->
+        if (current != null) {
+            val titleRes = entries.firstOrNull { it.first == current }?.second ?: R.string.settings
+            Scaffold(
+                topBar = {
+                    CenterAlignedTopAppBar(
+                        title = { Text(stringResource(titleRes)) },
+                        navigationIcon = { IconButton(onClick = { sub = null }) { Text("←") } }
+                    )
+                }
+            ) { padding ->
+                Column(Modifier.padding(padding).padding(16.dp).verticalScroll(rememberScrollState())) {
+                    when (current) {
+                        SUB_HABITS -> ManageHabits(repo, onEditHabit)
+                        SUB_THEMES -> Themes(repo)
+                        SUB_WEEKSTART -> WeekStart()
+                        SUB_LANGUAGE -> Language(repo)
+                        SUB_REMINDERS -> Reminders(repo)
+                        SUB_DATA -> DataPanel(repo)
+                        SUB_WIDGETS -> Widgets(repo)
+                        SUB_UPDATE -> UpdatePanel(repo)
+                        SUB_APPNAME -> AppNamePanel(repo)
+                        SUB_ABOUT -> About(repo)
+                    }
                 }
             }
+        } else {
+            SettingsListColumn(
+                repo = repo,
+                entries = entries,
+                versionText = appVersionName(),
+                // 笔记是 App 层全屏页，不进 sub（见上方注释），这里直接分流
+                onOpen = { key -> if (key == SUB_NOTES) onOpenNotes() else sub = key }
+            )
         }
-        return
     }
+}
 
+/**
+ * 设置列表（一级页）。
+ *
+ * 从 [SettingsScreen] 里抽出来是为了能塞进 AnimatedContent 的分支里：
+ * 转场需要「列表」和「二级页」是两个可独立组合的 siblings，
+ * 内联成 if/return 的话动画根本挂不上。
+ *
+ * 图标 / 右侧值预览都按 [entries] 的 key 查，缺省回落 Settings 图标与空值。
+ */
+@Composable
+private fun SettingsListColumn(
+    repo: Repository,
+    entries: List<Pair<String, Int>>,
+    versionText: String,
+    onOpen: (String) -> Unit
+) {
+    val context = LocalContext.current
+    // 订阅 version：习惯数量、主题名变化后这里要立即重算
+    val version by repo.version.collectAsState()
     Column(
         Modifier
             .fillMaxWidth()
@@ -213,6 +282,7 @@ fun SettingsScreen(
             SUB_UPDATE to Icons.Filled.SystemUpdateAlt,
             SUB_ABOUT to Icons.Filled.Favorite
         )
+
         // 右侧值预览：让每行都有信息量，而不是空着一条箭头。
         // 涉及数字的文案走带占位符的字符串，避免英文/其他语言下露出中文量词。
         val values = mapOf(
@@ -240,7 +310,7 @@ fun SettingsScreen(
                             icon = icons[key] ?: Icons.Filled.Settings,
                             label = stringResource(labelRes),
                             value = values[key],
-                            onClick = { sub = key }
+                            onClick = { onOpen(key) }
                         )
                         if (idx < group.lastIndex) {
                             // 分隔线与文字左边缘对齐：4(卡片内边距) + 12(行内边距) + 32(图标) + 12(间距)
@@ -260,7 +330,7 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(Space.x2))
         Text(
-            stringResource(R.string.about_version, appVersionName()),
+            stringResource(R.string.about_version, versionText),
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.fillMaxWidth(),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -772,19 +842,23 @@ private fun Widgets(repo: Repository) {
         SettingRow(icon = Icons.Filled.Widgets, label = stringResource(R.string.show_count_widgets)) {
             Switch(checked = showCount, onCheckedChange = { showCount = it; dirty = true })
         }
-        // 三个选项组较宽，窄屏放不下「行右」布局：标签在上、选项在下一行
+        // 三个选项组较宽，窄屏放不下「行右」布局：标签在上、选项在下一行。
+        // v1.22 alpha 3：材质从 4 个收成 3 个——「高斯模糊」和「纯色」底层是同一段
+        // setColorFilter 染色（RemoteViews 拿不到真模糊壁纸），肉眼几乎分不出来，
+        // 用户看到「3 种材质 4 个按钮」正是这个原因。
         SettingChoiceBlock(stringResource(R.string.widget_bg_style), listOf(
             "solid" to stringResource(R.string.widget_bg_solid),
-            "blur" to stringResource(R.string.widget_bg_blur),
             "frosted" to stringResource(R.string.widget_bg_frosted),
             "glass" to stringResource(R.string.widget_bg_glass)
         ), bg) { bg = it; dirty = true }
         if (bg == "glass") {
             Spacer(Modifier.height(6.dp))
-            Text(
+            // 这条说明是全应用最长的一段文字（80+ 字），走 Markdown 渲染：
+            // 原文是一整块，读起来窒息；用列表拆成「取图 → 烘焙 → 重烘」三步。
+            MarkdownText(
                 stringResource(R.string.widget_glass_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = Tone.muted
+                bodyStyle = MaterialTheme.typography.bodySmall,
+                bodyColor = Tone.muted
             )
         }
         SettingChoiceBlock(stringResource(R.string.widget_font_size), listOf(
@@ -866,7 +940,9 @@ private fun UpdatePanel(repo: Repository) {
                 com.xm.habit.util.UpdateDownloader.check(
                     com.xm.habit.domain.UpdateChecker.REPO,
                     com.xm.habit.domain.UpdateChecker.parseVersionCode(vn),
-                    repo.prefs
+                    repo.prefs,
+                    devAlpha = repo.prefs.devAlphaChannel,
+                    localTag = vn
                 )
             }.getOrNull()?.let { r ->
                 if (r.notes.isNotBlank()) announcement = r.tagName to r.notes
@@ -901,12 +977,20 @@ private fun UpdatePanel(repo: Repository) {
                     found = null
                     scope.launch {
                         val localCode = com.xm.habit.domain.UpdateChecker.parseVersionCode(versionName)
+                        // 开发者通道激活后，同一个按钮直接查 alpha 自测包（用户要求「直接更新」）
+                        val dev = repo.prefs.devAlphaChannel
                         val r = com.xm.habit.util.UpdateDownloader.check(
-                            com.xm.habit.domain.UpdateChecker.REPO, localCode, repo.prefs
+                            com.xm.habit.domain.UpdateChecker.REPO,
+                            localCode,
+                            repo.prefs,
+                            devAlpha = dev,
+                            localTag = versionName
                         )
                         checking = false
                         if (r == null) {
-                            result = context.getString(R.string.update_already_latest)
+                            result = context.getString(
+                                if (dev) R.string.dev_alpha_none else R.string.update_already_latest
+                            )
                             return@launch
                         }
                         found = r
@@ -1010,8 +1094,12 @@ private fun UpdatePanel(repo: Repository) {
             when {
                 found != null -> {
                     val r = found!!
+                    // 文案按包的性质走：alpha 明确标出来，避免用户以为是常规版本装错了
+                    val foundRes =
+                        if (com.xm.habit.domain.UpdateChecker.alphaSeq(r.tagName) >= 0)
+                            R.string.dev_alpha_found else R.string.update_found
                     Text(
-                        stringResource(R.string.update_found, r.tagName),
+                        stringResource(foundRes, r.tagName),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -1124,6 +1212,9 @@ private fun UpdatePanel(repo: Repository) {
         }
     }
 
+    // ---- 开发者测试通道（密码激活，仅验证一次）----
+    DevChannelCard(repo)
+
     Spacer(Modifier.height(10.dp))
     Text(stringResource(R.string.update_repo_locked), style = MaterialTheme.typography.labelSmall, color = Tone.muted)
     Text(stringResource(R.string.update_repo_locked_hint), style = MaterialTheme.typography.labelSmall, color = Tone.muted)
@@ -1166,6 +1257,100 @@ private fun formatSpeed(bps: Long): String = when {
     bps >= 1024 -> String.format("%.1f KB/s", bps / 1024f)
     bps > 0 -> "$bps B/s"
     else -> ""
+}
+
+/**
+ * 开发者通道密码。
+ *
+ * ⚠️ 只能硬编码：没有服务端就没有安全的本地校验方案，反编译 APK 即可看到。
+ * 这个通道不是安全边界，只是防止普通用户误入自测通道的软门槛——
+ * 真正的隔离来自 alpha 版本本身的解析优先级（永远低于 beta / 正式版）。
+ */
+private const val DEV_CHANNEL_PASSWORD = "1222"
+
+/**
+ * 开发者测试通道。
+ *
+ * 交互：未激活 → 「激活」按钮 → 输密码 → 对了就持久化并激活，之后不再询问
+ * （用户明确要求「仅需验证一次」）。激活后普通的「检查更新」自动改走 alpha 系列，
+ * 不用再多点一个按钮——这才符合「通过验证就能直接更新 Alpha 版本」。
+ * 激活后可以随时「关闭」，退出后回到常规的 beta/正式版检查逻辑。
+ */
+@Composable
+private fun DevChannelCard(repo: Repository) {
+    var devOn by remember { mutableStateOf(repo.prefs.devAlphaChannel) }
+    var pwdOpen by remember { mutableStateOf(false) }
+    var pwd by remember { mutableStateOf("") }
+    var pwdError by remember { mutableStateOf(false) }
+
+    Spacer(Modifier.height(14.dp))
+    SettingCard {
+        SettingRow(icon = Icons.Filled.BugReport, label = stringResource(R.string.dev_channel_title)) {
+            if (devOn) {
+                TextButton(onClick = {
+                    repo.prefs.devAlphaChannel = false
+                    devOn = false
+                }) { Text(stringResource(R.string.dev_channel_reset)) }
+            } else {
+                TextButton(onClick = {
+                    pwd = ""
+                    pwdError = false
+                    pwdOpen = true
+                }) { Text(stringResource(R.string.dev_channel_activate)) }
+            }
+        }
+        MarkdownText(
+            stringResource(R.string.dev_channel_desc),
+            bodyStyle = MaterialTheme.typography.bodySmall,
+            bodyColor = Tone.muted
+        )
+        if (devOn) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.dev_alpha_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+
+    if (pwdOpen) {
+        AlertDialog(
+            onDismissRequest = { pwdOpen = false },
+            title = { Text(stringResource(R.string.dev_password_title)) },
+            text = {
+                OutlinedTextField(
+                    value = pwd,
+                    onValueChange = { pwd = it; pwdError = false },
+                    label = { Text(stringResource(R.string.dev_password_label)) },
+                    singleLine = true,
+                    isError = pwdError,
+                    supportingText = if (pwdError) {
+                        { Text(stringResource(R.string.dev_password_error)) }
+                    } else null,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (pwd.trim() == DEV_CHANNEL_PASSWORD) {
+                        repo.prefs.devAlphaChannel = true
+                        devOn = true
+                        pwdOpen = false
+                    } else {
+                        pwdError = true
+                    }
+                }) { Text(stringResource(R.string.dev_password_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pwdOpen = false }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
 }
 
 @Composable
@@ -1238,7 +1423,11 @@ private fun About(repo: Repository) {
         style = MaterialTheme.typography.headlineSmall
     )
     Spacer(Modifier.height(Space.x2))
-    Text(stringResource(R.string.about_desc), style = MaterialTheme.typography.bodyLarge)
+    // 关于页的说明也是"给人读的文字"，统一走 Markdown：以后想加粗/分点不用再改代码
+    MarkdownText(
+        stringResource(R.string.about_desc),
+        bodyStyle = MaterialTheme.typography.bodyLarge
+    )
     Spacer(Modifier.height(Space.x2))
     Text(stringResource(R.string.about_local), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)

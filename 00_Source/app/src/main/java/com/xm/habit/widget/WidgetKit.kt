@@ -374,11 +374,22 @@ object WidgetKit {
     fun paintDots(rv: RemoteViews, done: BooleanArray, skin: WidgetSkin, todayIndex: Int = -1) {
         for (i in 0..6) {
             val filled = done.getOrElse(i) { false }
+            // 「本周还没到」= 今天之后的那几天。它们是小号空心点，单独给灰色描边，
+            // 和「已过去」的实心点拉开层次（用户反馈：未来几天原本和完成状态分不清）。
+            val upcoming = todayIndex >= 0 && i > todayIndex
             rv.setImageViewResource(
                 DOT[i],
                 if (filled) R.drawable.widget_dot_filled else R.drawable.widget_dot_outline
             )
-            rv.setInt(DOT[i], "setColorFilter", if (filled) skin.accent else skin.cellStroke)
+            rv.setInt(
+                DOT[i],
+                "setColorFilter",
+                when {
+                    filled -> skin.accent
+                    upcoming -> skin.upcomingDot
+                    else -> skin.cellStroke
+                }
+            )
             val dp = when {
                 i == todayIndex -> 10f
                 todayIndex >= 0 && i < todayIndex -> 7f
