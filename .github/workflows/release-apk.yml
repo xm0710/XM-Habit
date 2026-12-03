@@ -48,8 +48,13 @@ jobs:
           set -euo pipefail
           NOTES="/tmp/release-notes.md"
 
-          # 找上一个 tag（按版本号语义排序，beta10 排在 beta9 之后是对的）
-          PREV="$(git tag --sort=-v:refname | grep -vx "$TAG" | head -1 || true)"
+          # 找上一个版本：从本 tag 的父提交往回找最近的可达 tag。
+          #
+          # ⚠️ 不能用 `git tag --sort=-v:refname | head -1`：version sort 把
+          #    `v1.21-beta4` 排在 `v1.21` 之后（后缀更长 = 更大），于是 v1.22-beta
+          #    的对比基准被错选成 v1.21-beta4，把 v1.21 正式版的提交又列了一遍。
+          #    git describe 按提交拓扑回溯，拿到的就是真正上一个发版点。
+          PREV="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
 
           {
             # ── 第一段：本版完整说明（用户给的更新公告）置顶，一级标题原样保留 ──
