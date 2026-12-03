@@ -19,10 +19,12 @@ import java.time.LocalDate
  *
  * 三条关键约束（都是踩坑换来的，别轻易改）：
  *
- * 1. **列表必须走 ListView + [WeekWidgetService]**。RemoteViews 里能滚的只有
+ * 1. **默认走 ListView + [WeekWidgetService]**（可滚动）。RemoteViews 里能滚的只有
  *    collection 类；`ScrollView` 不在 `@RemoteView` 白名单，桌面进程 inflate 会抛
  *    InflateException 并显示「载入窗口小部件时出现问题」，而 App 侧完全无感 ——
  *    这是 v1.16.0 beta 4/5 加载失败的真因。
+ *    ⚠️ VIVO OriginOS 桌面无法渲染 collection 组件（白板、点击无反应），见
+ *    [WidgetKit.collectionBroken] —— 这类设备改走 week_static 静态渲染。
  *
  * 2. **7 个格子预置在 `widget_week_row.xml` 里靠 weight 均分**。动态 `addView` 会丢
  *    `layout_weight`，格子只能固定 22dp，两侧留一大片空白。
@@ -38,7 +40,11 @@ class WeekWidgetProvider : AppWidgetProvider() {
             if (repo == null) {
                 manager.updateAppWidget(id, WidgetKit.fallback(context, msg))
             } else {
-                WidgetKit.update(context, manager, id, "week", checkInflate = false) { build(context, repo, id) }
+                // 静态模式（OriginOS 兼容）没有 setRemoteAdapter，可以做完整自检；
+                // collection 模式只能验布局本身（见 build 内注释）
+                WidgetKit.update(context, manager, id, "week", checkInflate = !WidgetKit.collectionBroken()) {
+                    build(context, repo, id)
+                }
             }
         }
     }
@@ -51,7 +57,9 @@ class WeekWidgetProvider : AppWidgetProvider() {
         newOptions: Bundle
     ) {
         val repo = runCatching { RepoHolder.get(context) }.getOrNull() ?: return
-        WidgetKit.update(context, manager, widgetId, "week", checkInflate = false) { build(context, repo, widgetId) }
+        WidgetKit.update(context, manager, widgetId, "week", checkInflate = !WidgetKit.collectionBroken()) {
+            build(context, repo, widgetId)
+        }
     }
 
     companion object {
@@ -91,7 +99,35 @@ class WeekWidgetProvider : AppWidgetProvider() {
                 rv.setViewVisibility(R.id.head_row, View.GONE)
             }
 
-            // 习惯列表：交给 RemoteViewsService，表头保持固定
+            // 习惯列表：两条路径二选一 ——
+            // ① 默认：ListView + RemoteViewsService，可滚动，fillInIntent 点击；
+            // ② VIVO OriginOS（WidgetKit.collectionBroken）：桌面无法渲染 collection 组件
+            //    （白板、点击无反应），改把行逐个 addView 进 week_static 静态容器，
+            //    行数按组件高度算（visibleRows），行内点击直接挂 PendingIntent。
+            val staticMode = WidgetKit.collectionBroken()
+            if (staticMode) {
+                rv.setViewVisibility(R.id.habit_list, View.GONE)
+                rv.setViewVisibility(R.id.week_static, View.VISIBLE)
+                rv.removeAllViews(R.id.week_static)
+                val (rows, todayIdx) = WeekRows.build(repo)
+                if (rows.isEmpty()) {
+                    rv.addView(
+                        R.id.week_static,
+                        WidgetKit.emptyHint(context, skin, context.getString(R.string.widget_add_habit_hint))
+                    )
+                } else {
+                    // 单行 ≈ 名称行 16 + 格子行 30 + 上下内边距 4 ≈ 52dp；
+                    // 预留 61dp = 内边距 20 + 顶栏 26 + 表头 15（与 MIN_WITH_HEADER_DP 同口径）
+                    val maxRows = WidgetKit.visibleRows(context, widgetId, reservedDp = 61, rowDp = 52, fallbackHeightDp = 150)
+                    rows.take(maxRows).forEachIndexed { idx, row ->
+                        if (idx > 0) rv.addView(R.id.week_static, WidgetKit.rowGap(context, skin))
+                        rv.addView(R.id.week_static, WeekRows.render(context, row, skin, todayIdx, collection = false))
+                    }
+                }
+                rv.setTextViewText(R.id.empty, context.getString(R.string.widget_add_habit_hint))
+                rv.setTextColor(R.id.empty, skin.subtitle)
+                return rv
+            }
             val svc = Intent(context, WeekWidgetService::class.java).apply {
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
                 // data 必须每个组件实例都不同，否则多个实例会共用同一个 adapter 串数据

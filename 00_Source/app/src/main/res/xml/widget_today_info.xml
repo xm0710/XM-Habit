@@ -18,7 +18,7 @@
 <!-- 今日组件：今日各习惯的打卡进度列表。 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_today_label"
-    android:initialLayout="@layout/widget_today"
+    android:initialLayout="@layout/widget_loading"
     android:minWidth="250dp"
     android:minHeight="150dp"
     android:minResizeWidth="170dp"

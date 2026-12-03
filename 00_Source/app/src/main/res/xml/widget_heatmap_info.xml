@@ -18,7 +18,7 @@
 <!-- 热力图组件：近 5 周 × 7 天完成度矩阵。 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_heatmap_label"
-    android:initialLayout="@layout/widget_heatmap"
+    android:initialLayout="@layout/widget_loading"
     android:minWidth="250dp"
     android:minHeight="140dp"
     android:minResizeWidth="170dp"

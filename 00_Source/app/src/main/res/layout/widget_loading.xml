@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  组件诊断用初始布局（initialLayout）。
+
+  为什么不用正式卡片当 initialLayout：正式卡片底色是近白的浅色主题，
+  「桌面渲染失败」和「还没渲染」看起来都是一块白板，无法区分。
+
+  这版是黑底白字，加上后用户会看到三种可能：
+  ① 闪一下黑底「载入中」然后变成正常卡片 → 一切正常；
+  ② 一直停在黑底「载入中」→ initialLayout 能渲染（布局没问题），
+     但我们更新后的 RemoteViews 在桌面 apply 失败 → 特性级兼容问题；
+  ③ 从头就是纯白（连黑底都没有）→ 桌面连 initialLayout 都没渲染
+     → 布局 inflate 层失败或系统级拦截。
+
+  只用最基础的 LinearLayout + 固定色 + 固定文案，任何桌面都能渲染。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FF26262B"
+    android:gravity="center"
+    android:orientation="vertical">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:maxLines="2"
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp"
+        android:text="@string/widget_initial_loading"
+        android:textColor="#FFCCCCCC"
+        android:textSize="12sp" />
+</LinearLayout>

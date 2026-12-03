@@ -266,6 +266,20 @@
                 android:dividerHeight="0dp"
                 android:scrollbars="none" />
 
+            <!--
+              静态降级容器：VIVO OriginOS 桌面无法渲染 collection 组件（白板、点击
+              无反应），这类设备上周组件不走 ListView，改由 Provider 把行逐个
+              addView 进来（见 WeekWidgetProvider / WidgetKit.collectionBroken）。
+              行布局自带的 weight 在 inflate 时生效，只有「被 addView 的视图自身」
+              的 weight 会丢，行根节点只用 match_parent 不受影响。
+            -->
+            <LinearLayout
+                android:id="@+id/week_static"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/empty"
                 android:layout_width="match_parent"

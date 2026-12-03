@@ -595,6 +595,19 @@ object WidgetKit {
         runCatching { rv.apply(ctx, FrameLayout(ctx)) }.exceptionOrNull()
 
     /**
+     * collection（ListView + RemoteViewsService）组件的兼容降级判定。
+     *
+     * VIVO OriginOS 桌面无法渲染第三方 collection 组件：实机（OriginOS 6）表现为
+     * 整个组件白板、点击无反应——桌面 apply 失败时不挂任何 PendingIntent；而纯静态
+     * RemoteViews 组件（今日/时钟/单习惯）正常。小米/澎湃无此问题。
+     * 这类设备上周组件改走静态渲染（布局里的 week_static 容器，见 WeekWidgetProvider）。
+     */
+    fun collectionBroken(): Boolean {
+        val m = android.os.Build.MANUFACTURER ?: return false
+        return m.contains("vivo", true) || m.contains("iqoo", true)
+    }
+
+    /**
      * 只验证「布局本身」能被 RemoteViews 接受，不带任何 action。
      *
      * 给含 collection（ListView）的组件用：完整 [check] 会执行 setRemoteAdapter，

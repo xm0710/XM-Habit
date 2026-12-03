@@ -50,6 +50,35 @@ class WidgetRedesignTest {
     }
 
     @Test
+    fun `week widget falls back to static rows on OriginOS`() {
+        val kit = src("widget/WidgetKit.kt")
+        assertTrue("VIVO/OriginOS 兼容判定", kit.contains("MANUFACTURER") && kit.contains("vivo"))
+        val week = src("widget/WeekWidgetProvider.kt")
+        assertTrue("静态降级分支存在", week.contains("R.id.week_static"))
+        assertTrue("静态模式没有 adapter 可以做完整自检", week.contains("checkInflate = !WidgetKit.collectionBroken()"))
+        assertTrue("静态模式行渲染走共享逻辑", week.contains("WeekRows.render"))
+        val layout = res("layout/widget_week.xml")
+        assertTrue("布局里有静态容器", layout.contains("@+id/week_static"))
+        assertTrue("静态容器默认隐藏", Regex("@\\+id/week_static\"[\\s\\S]*?visibility=\"gone\"").find(layout) != null)
+        assertTrue("行数据/渲染与 collection 共用一份（防口径漂移）",
+            src("widget/WeekWidgetService.kt").contains("internal object WeekRows"))
+    }
+
+    @Test
+    fun `every widget has a diagnostic initial layout`() {
+        listOf(
+            "widget_week_info.xml", "widget_today_info.xml", "widget_habit_info.xml",
+            "widget_heatmap_info.xml", "widget_clock_info.xml"
+        ).forEach { info ->
+            assertTrue("$info 的 initialLayout 指向诊断布局", res("xml/$info").contains("@layout/widget_loading"))
+        }
+        val loading = res("layout/widget_loading.xml")
+        assertTrue("诊断布局黑底（与近白卡片可区分）", loading.contains("#FF26262B"))
+        assertTrue("诊断布局带文案", loading.contains("@string/widget_initial_loading"))
+        assertTrue("文案已声明", res("values/strings.xml").contains("widget_initial_loading"))
+    }
+
+    @Test
     fun `today widget rows are tappable check ins`() {
         val today = src("widget/TodayWidgetProvider.kt")
         assertTrue("点格子即可打卡", today.contains("WidgetKit.checkIn(context, habit.id, today)"))

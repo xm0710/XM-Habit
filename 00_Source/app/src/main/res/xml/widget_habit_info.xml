@@ -18,7 +18,7 @@
 <!-- 单习惯组件：名称 + 本周 7 格 + 今日打卡按钮。 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_habit_label"
-    android:initialLayout="@layout/widget_habit"
+    android:initialLayout="@layout/widget_loading"
     android:minWidth="250dp"
     android:minHeight="140dp"
     android:minResizeWidth="170dp"

@@ -18,7 +18,7 @@
 <!-- 时钟组件：时间大字 + 今日未完成清单。 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_clock_label"
-    android:initialLayout="@layout/widget_clock"
+    android:initialLayout="@layout/widget_loading"
     android:minWidth="250dp"
     android:minHeight="150dp"
     android:minResizeWidth="170dp"
