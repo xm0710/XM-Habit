@@ -33,15 +33,19 @@ class InAppUpdateAndWidgetStyleTest {
     // ---------- 应用内更新 ----------
 
     @Test
-    fun `update downloads in-app with progress and installs via package installer`() {
+    fun `update downloads in-app with progress and installs via system installer`() {
         val dl = src("util/UpdateDownloader.kt")
         assertTrue("进度用进程级 StateFlow（退出页面不丢）", dl.contains("MutableStateFlow<DownloadState>"))
         assertTrue("下载跑在进程级协程作用域", dl.contains("SupervisorJob() + Dispatchers.IO"))
         assertTrue("流式下载带进度", dl.contains("DownloadState.Progress"))
         assertTrue("落盘到应用私有目录", dl.contains("filesDir"))
-        assertTrue("PackageInstaller 应用内安装", dl.contains("SessionParams"))
+        // 安装走 FileProvider + 系统包安装器（ACTION_VIEW）：PackageInstaller Session
+        // API 在部分 OEM（VIVO 等）上「无法拉起安装」，ACTION_VIEW 全 ROM 都认
+        assertTrue("FileProvider 安装", dl.contains("FileProvider.getUriForFile"))
+        assertTrue("系统包安装器 MIME", dl.contains("application/vnd.android.package-archive"))
         assertTrue("未知应用授权检查", dl.contains("canRequestPackageInstalls"))
         assertFalse("不再用 DownloadManager 甩下载链接", dl.contains("DownloadManager"))
+        assertFalse("不再用 PackageInstaller Session", dl.contains("SessionParams"))
         val panel = src("ui/SettingsScreen.kt")
         assertTrue("更新页有进度条", panel.contains("LinearProgressIndicator"))
         assertTrue("更新页显示更新内容预告", panel.contains("update_preview_title"))
@@ -68,14 +72,19 @@ class InAppUpdateAndWidgetStyleTest {
         assertTrue("自动检查节流时间戳", prefs.contains("lastAutoUpdateCheckAt"))
         assertTrue("MainActivity 读节流时间戳", main.contains("prefs.lastAutoUpdateCheckAt"))
         assertTrue("节流间隔常量存在", main.contains("AUTO_UPDATE_CHECK_INTERVAL_MS"))
-        // 镜像备选：直链失败/停滞自动换 gh-proxy（用户实测直链龟速）
+        // 下载源三选一（用户主动选，切换只影响下一次）
         val downloader = src("util/UpdateDownloader.kt")
         assertTrue("镜像前缀常量", downloader.contains("gh-proxy.com"))
-        assertTrue("本地包复用（下载前查已有安装包）", downloader.contains("headContentLength") && downloader.contains("update_reuse_toast"))
-        // 小退不打断 + 后台分流：前台直接装、后台发通知回前台补提示
-        assertTrue("前后台分流 install/notify", downloader.contains("tryInstallOrNotify") && downloader.contains("notifyReady"))
-        assertTrue("回前台补提示标记", downloader.contains("readyPromptPending"))
-        assertTrue("AppRoot 恢复时补提示", main.contains("readyPromptPending"))
+        assertTrue("源参数分流（browser 跳浏览器）", downloader.contains("source == \"browser\""))
+        // 待安装状态持久化：无包 → 下载中 → 待安装 → 已安装/失效
+        assertTrue("待安装态落库", downloader.contains("pendingTag = release.tagName") && downloader.contains("pendingPath = out.absolutePath"))
+        assertTrue("进面板复核待安装", downloader.contains("fun refreshPending"))
+        assertTrue("失效不拉安装器", downloader.contains("update_invalid"))
+        val prefsSrc = src("data/Prefs.kt")
+        assertTrue("源选择持久化", prefsSrc.contains("update_source"))
+        assertTrue("pending 持久化字段", prefsSrc.contains("pending_tag") && prefsSrc.contains("pending_size"))
+        // 后台下载完成 Toast 看不见：保留一条轻量通知兑底
+        assertTrue("后台完成发通知兑底", downloader.contains("notifyReady"))
         assertTrue("通知渠道创建", downloader.contains("CHANNEL_UPDATE"))
         // Application 类注册（前台跟踪的载体）
         val manifest = File(moduleRoot, "src/main/AndroidManifest.xml").readText()
@@ -84,26 +93,59 @@ class InAppUpdateAndWidgetStyleTest {
     }
 
     @Test
-    fun `download failure offers mirror retry browser pull and local picker`() {
+    fun `download failure falls back with retry and local picker`() {
         val dl = src("util/UpdateDownloader.kt")
-        assertTrue("失败态带回版本信息（UI 重试需要）", dl.contains("data class Failed(val message: String, val release"))
-        assertTrue("镜像可优先重试", dl.contains("preferMirror"))
+        // 新规格：失败只回退状态 + Toast，不自动换源；App 不做自己的确认框
+        assertTrue("失败态只带消息", dl.contains("data class Failed(val message: String)"))
+        assertFalse("不再自动换源", dl.contains("preferMirror"))
+        assertTrue("失败 Toast 提示检查网络或源", dl.contains("update_toast_failed"))
+        assertTrue("开始下载 Toast", dl.contains("update_toast_started"))
         assertTrue("浏览器拉取入口", dl.contains("ACTION_VIEW") && dl.contains("openInBrowser"))
-        assertTrue("SAF 选包安装（零权限全版本）", dl.contains("installFromPickedUri") && dl.contains("openInputStream"))
+        assertTrue("SAF 选包走校验链路", dl.contains("installFromPickedUri") && dl.contains("openInputStream"))
+        assertTrue("大小+SHA-256 校验", dl.contains("sha256("))
         val panel = src("ui/SettingsScreen.kt")
-        assertTrue("失败后有换镜像重试", panel.contains("update_retry_mirror"))
-        assertTrue("失败后有浏览器拉取", panel.contains("update_browser_pull"))
+        assertTrue("失败后保留重试入口", panel.contains("R.string.update_retry"))
         assertTrue("失败后有选包安装", panel.contains("update_pick_apk"))
         assertTrue("SAF 文件选择器", panel.contains("ActivityResultContracts.OpenDocument"))
+        assertTrue("源三选一", panel.contains("update_src_github") && panel.contains("update_src_mirror") && panel.contains("update_src_browser"))
         val main = src("ui/MainActivity.kt")
-        assertTrue("自动弹窗失败态也有两条出路", main.contains("update_retry_mirror") && main.contains("update_browser_pull"))
+        assertTrue("弹窗只引路不代劳", main.contains("update_go_manager"))
+        assertFalse("弹窗不再代为下载", main.contains("UpdateDownloader.download"))
+        assertFalse("不再有 App 自己的权限解释弹窗", main.contains("update_perm_title"))
         val strings = res("values/strings.xml")
         listOf(
-            "update_retry_mirror", "update_browser_pull", "update_pick_apk",
-            "update_pick_read_failed", "update_browser_hint", "update_browser_fallback"
+            "update_toast_started", "update_toast_failed", "update_toast_ready", "update_toast_browser",
+            "update_pick_apk", "update_pick_read_failed", "update_invalid",
+            "update_src_github", "update_src_mirror", "update_src_browser", "update_source_hint"
         ).forEach { key ->
-            assertTrue("缺字符串 $key", strings.contains("\"$key\""))
+            assertTrue("缺字符串 $key", strings.contains("name=\"$key\""))
         }
+    }
+
+    @Test
+    fun `update announcement pinned to bottom of manager shows release notes`() {
+        // 更新公告：挂在更新管理最下面，文本默认按 Release 正文来（用户规格）
+        val checker = src("domain/UpdateChecker.kt")
+        assertTrue("公告清洗去 SHA-256 行", checker.contains("fun displayNotes"))
+        val prefs = src("data/Prefs.kt")
+        assertTrue("公告缓存落库", prefs.contains("update_notes_tag") && prefs.contains("update_notes"))
+        assertTrue("tag 与正文一起写", prefs.contains("fun saveUpdateNotes"))
+        val dl = src("util/UpdateDownloader.kt")
+        assertTrue("检查时同步公告缓存", dl.contains("prefs.saveUpdateNotes"))
+        val panel = src("ui/SettingsScreen.kt")
+        assertTrue("公告区块存在", panel.contains("R.string.update_announcement_title"))
+        // 「最下面」：公告区必须排在面板收尾说明之后
+        val noteIdx = panel.indexOf("update_install_note")
+        val annIdx = panel.indexOf("update_announcement_title")
+        assertTrue("公告区位于安装说明之后", noteIdx in 0 until annIdx)
+        // 进面板静默刷新缓存 + 手动检查结果优先展示
+        assertTrue("静默刷新后原地更新", panel.contains("announcement = r.tagName to r.notes"))
+        assertTrue("本次检查结果优先", panel.contains("found?.tagName ?: announcement.first"))
+        val main = src("ui/MainActivity.kt")
+        assertTrue("启动自动检查也落公告缓存", main.contains("REPO, localCode, prefs"))
+        val strings = res("values/strings.xml")
+        listOf("update_announcement_title", "update_announcement_tag", "update_announcement_empty")
+            .forEach { key -> assertTrue("缺字符串 $key", strings.contains("name=\"$key\"")) }
     }
 
     @Test
@@ -167,7 +209,7 @@ class InAppUpdateAndWidgetStyleTest {
         listOf(
             "widget_appearance", "widget_bg_frosted", "widget_bg_blur", "widget_bg_solid", "widget_bg_glass",
             "font_large", "spacing_loose", "auto_check_update", "update_downloading",
-            "update_done_installed"
+            "update_toast_ready"
         ).forEach { key -> assertTrue("缺字符串 $key", strings.contains("name=\"$key\"")) }
     }
 
@@ -187,19 +229,25 @@ class InAppUpdateAndWidgetStyleTest {
         assertTrue("失败返回 null 由 shell 降级", gb.contains("getOrNull"))
         val kit = src("widget/WidgetKit.kt")
         assertTrue("shell 支持 glass 模式", kit.contains("\"glass\""))
-        assertTrue("玻璃失败降级磨砂", kit.contains("paintFrosted"))
+        assertTrue("玻璃失败降级磨砂", kit.contains("paintFrostedFallback"))
         assertTrue("玻璃白边描边", kit.contains("GLASS_RIM"))
+        assertTrue("磨砂走烘焙位图", kit.contains("GlassBackdrop.frost"))
         val settings = src("ui/SettingsScreen.kt")
         assertTrue("设置页有 glass 选项", settings.contains("\"glass\" to stringResource(R.string.widget_bg_glass)"))
 
-        // 布料溢出根治：card_frosted 的 bitmap 平铺层不被 layer-list 圆角裁剪，
-        // 换成带 outline 裁剪的 ClipImageView
-        val clip = src("widget/ClipImageView.kt")
-        assertTrue("RemoteView 注解（桌面进程可反射创建）", clip.contains("@RemoteViews.RemoteView"))
-        assertTrue("outline 圆角裁剪", clip.contains("clipToOutline") && clip.contains("setRoundRect"))
+        // OEM 兼容铁律：v1.20.0 的 ClipImageView 自定义 View 在小米/VIVO 桌面都无法
+        // 创建（@RemoteView 注解不保证 OEM 桌面买账，反射失败 = 整组件 InflateException）。
+        // 组件布局里禁止一切带包名的标签，圆角统一由烘焙 alpha / shape 裁剪。
+        assertTrue("磨砂烘焙含纹理平铺", gb.contains("BitmapShader") && gb.contains("widget_frost_grain"))
+        assertTrue("磨砂烘焙含白蒙层", gb.contains("0x99FFFFFF"))
+        assertTrue("磨砂烘焙有独立缓存键", gb.contains("frost_"))
         listOf("widget_week", "widget_today", "widget_habit", "widget_heatmap", "widget_clock").forEach { name ->
             val layout = File(moduleRoot, "src/main/res/layout/$name.xml").readText()
-            assertTrue("$name 的 card_frosted 用 ClipImageView", layout.contains("com.xm.habit.widget.ClipImageView"))
+            assertFalse(
+                "$name 禁止自定义 View（OEM 桌面不支持）",
+                Regex("""<[A-Za-z][A-Za-z0-9_]*\.""").find(layout) != null
+            )
+            assertTrue("$name 的 card_frosted 是系统 ImageView", Regex("""<ImageView\s*\n\s*android:id="@\+id/card_frosted"""").find(layout) != null)
         }
 
         // 星期点点尺寸分级：过去中号 / 当天大号 / 未来小号，变色逻辑不变

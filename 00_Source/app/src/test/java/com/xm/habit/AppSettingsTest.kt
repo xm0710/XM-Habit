@@ -71,11 +71,11 @@ class AppSettingsTest {
     @Test
     fun `unreleased builds use beta naming`() {
         val g = gradle()
-        // 不锁具体编号（每版都会变），只守规则：测试期 x.y.z beta N，用户拍板后
-        // 允许 x.y.z 正式版（如 v1.20.0）——除此之外的命名一律不许
+        // 不锁具体编号（每版都会变），只守规则：测试期 beta（v1.21 起用户拍板不带补丁位
+        // 与序号，如 1.21 beta），用户拍板后允许 x.y.z 正式版——除此之外的命名一律不许
         assertTrue(
-            "版本号必须是 x.y.z 或 x.y.z beta N 形式",
-            Regex("""versionName = "\d+\.\d+\.\d+( beta \d+)?"""").containsMatchIn(g)
+            "版本号必须是 x.y.z / x.y.z beta N / x.y beta 形式",
+            Regex("""versionName = "\d+\.\d+(\.\d+)?( beta( \d+)?)?"""").containsMatchIn(g)
         )
         assertTrue(
             "versionCode 必须是数字",
@@ -84,5 +84,8 @@ class AppSettingsTest {
         // 正式版必须排在同版本 beta 之后
         assertEquals(1150001, com.xm.habit.domain.UpdateChecker.parseVersionCode("v1.15.0-beta1"))
         assertEquals(1150099, com.xm.habit.domain.UpdateChecker.parseVersionCode("v1.15.0"))
+        // 1.21 beta（无补丁位）：补丁位按 0 处理，仍高于旧版、低于其正式版
+        assertEquals(1210001, com.xm.habit.domain.UpdateChecker.parseVersionCode("v1.21-beta"))
+        assertEquals(1210099, com.xm.habit.domain.UpdateChecker.parseVersionCode("v1.21"))
     }
 }

@@ -93,7 +93,7 @@ object WidgetKit {
                     // 读不到壁纸等失败时退回磨砂 drawable，不白屏。
                     val bmp = GlassBackdrop.backdrop(ctx, widgetId)
                     if (bmp == null) {
-                        paintFrosted(this)
+                        paintFrostedFallback(this)
                     } else {
                         setViewVisibility(R.id.card_bg, View.INVISIBLE)
                         setViewVisibility(R.id.card_frosted, View.VISIBLE)
@@ -102,7 +102,22 @@ object WidgetKit {
                         setColorLayer(this, R.id.card_stroke, GLASS_RIM)
                     }
                 }
-                "frosted" -> paintFrosted(this)
+                "frosted" -> {
+                    // 磨砂走烘焙位图：纹理+蒙版+噪点+圆角 alpha 全烘进一张图。
+                    // 为什么不用 drawable 平铺层：①bitmap 平铺不被圆角裁剪（「布料溢出」），
+                    // ②曾用 ClipImageView 自定义 View 裁剪，但小米/VIVO 桌面都创建不了
+                    // 自定义类（@RemoteView 注解不保证 OEM 桌面买账）→ 组件整体加载失败。
+                    // 烘焙失败（低内存等）才退回静态 drawable，观感略糙但能用。
+                    val bmp = GlassBackdrop.frost(ctx, widgetId)
+                    if (bmp == null) {
+                        paintFrostedFallback(this)
+                    } else {
+                        setViewVisibility(R.id.card_bg, View.INVISIBLE)
+                        setViewVisibility(R.id.card_frosted, View.VISIBLE)
+                        setImageViewBitmap(R.id.card_frosted, bmp)
+                        setColorLayer(this, R.id.card_stroke, null)
+                    }
+                }
                 else -> {
                     // solid / blur 都染主题色。显式切图，防止从 frosted 切回时
                     // 布局默认 src 与运行时状态不一致。
@@ -119,14 +134,11 @@ object WidgetKit {
         }
 
     /**
-     * 磨砂玻璃专用外壳：走独立 ImageView（不染色）。SRC_IN 染色会把所有层颜色
-     * 换成主题色，白噪点/高光就全失效；且 card_bg 上残留的旧 filter
+     * 磨砂/玻璃烘焙失败时的静态降级：走独立 ImageView（不染色）。SRC_IN 染色会把
+     * 所有层颜色换成主题色，白噪点/高光就全失效；且 card_bg 上残留的旧 filter
      * 会在视图复用时污染磨砂 drawable —— 两个 ImageView 物理隔离。
-     *
-     * 必须显式重置 src：launcher 复用视图树，从 glass 模式切回来时
-     * card_frosted 上还挂着上一版的壁纸烘焙位图，不重置就「切换模式不生效」。
      */
-    private fun paintFrosted(rv: RemoteViews) {
+    private fun paintFrostedFallback(rv: RemoteViews) {
         rv.setViewVisibility(R.id.card_bg, View.INVISIBLE)
         rv.setViewVisibility(R.id.card_frosted, View.VISIBLE)
         rv.setImageViewResource(R.id.card_frosted, R.drawable.widget_card_frosted)

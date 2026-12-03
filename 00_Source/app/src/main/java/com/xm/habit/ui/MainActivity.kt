@@ -164,7 +164,8 @@ fun AppRoot(
     /** 设置二级页（主题/关于等）打开中：二级页是全屏内容，底栏收起，返回设置列表时恢复。 */
     var settingsSubOpen by rememberSaveable { mutableStateOf(false) }
 
-    /** 自动检测到的待提醒新版本：非空时弹更新预览窗。 */
+    // 自动检查到的新版本：非空时弹预览窗。下载动作全部收拢在「更新管理」里
+    // （用户主动选源 + 按源执行），弹窗只负责告知和引路。
     var updatePrompt by rememberSaveable(
         stateSaver = updatePromptSaver,
         key = "update_prompt"
@@ -244,7 +245,7 @@ fun AppRoot(
         }.getOrDefault("")
         val localCode = com.xm.habit.domain.UpdateChecker.parseVersionCode(versionName)
         val release = com.xm.habit.util.UpdateDownloader.check(
-            com.xm.habit.domain.UpdateChecker.REPO, localCode
+            com.xm.habit.domain.UpdateChecker.REPO, localCode, prefs
         )
         // notifiedVersion 防止每次启动都弹同一个版本；用户「忽略」或「更新」后都记录
         if (release != null && release.tagName != prefs.notifiedVersion) {
@@ -252,180 +253,30 @@ fun AppRoot(
         }
     }
 
-    // ---- 下载完成时人在后台（小退）：回来后补弹安装提示 ----
-    // 后台时 OEM 拦「后台弹窗」，系统确认框弹不出来，只能靠通知把用户引回来，
-    // 前台 ON_RESUME 再补应用内提示。App 全程在前台下载时 readyPromptPending 不会置位。
-    var showInstallReady by rememberSaveable { mutableStateOf(false) }
-    val dlState by com.xm.habit.util.UpdateDownloader.state.collectAsState()
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val obs = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME &&
-                com.xm.habit.util.UpdateDownloader.readyPromptPending
-            ) {
-                com.xm.habit.util.UpdateDownloader.consumeReadyPrompt()
-                showInstallReady = true
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(obs)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
-    }
-    // 安装包已在别处装掉/状态转失败时，别让旋转后的提示弹窗静默消失还占着标记
-    LaunchedEffect(dlState) {
-        if (dlState is com.xm.habit.util.UpdateDownloader.DownloadState.Failed) showInstallReady = false
-    }
-
-    // ---- 安装权限引导弹窗：先解释再跳系统设置，不搞"静默跳页" ----
-    var installPermPrompt by rememberSaveable { mutableStateOf(false) }
-    val tryInstall: (File) -> Unit = { file ->
-        com.xm.habit.util.UpdateDownloader.installWithPermissionCheck(context, file) {
-            installPermPrompt = true
-        }
-    }
-
-    if (installPermPrompt) {
-        AlertDialog(
-            onDismissRequest = { installPermPrompt = false },
-            title = { Text(stringResource(R.string.update_perm_title)) },
-            text = { Text(stringResource(R.string.update_perm_text)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    installPermPrompt = false
-                    context.startActivity(
-                        android.content.Intent(
-                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            android.net.Uri.parse("package:${context.packageName}")
-                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                }) { Text(stringResource(R.string.update_perm_go)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { installPermPrompt = false }) { Text(stringResource(R.string.update_later)) }
-            }
-        )
-    }
-
-    if (showInstallReady && dlState is com.xm.habit.util.UpdateDownloader.DownloadState.Done) {
-        val ready = dlState as com.xm.habit.util.UpdateDownloader.DownloadState.Done
-        AlertDialog(
-            onDismissRequest = {
-                showInstallReady = false
-                com.xm.habit.util.UpdateDownloader.consumeReadyPrompt()
-            },
-            title = { Text(stringResource(R.string.update_ready_title)) },
-            text = { Text(stringResource(R.string.update_done_installed)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showInstallReady = false
-                    tryInstall(ready.file)
-                }) { Text(stringResource(R.string.update_install_now)) }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showInstallReady = false
-                    com.xm.habit.util.UpdateDownloader.consumeReadyPrompt()
-                }) { Text(stringResource(R.string.update_later)) }
-            }
-        )
-    }
-
     updatePrompt?.let { r ->
-        // 订阅下载状态：在弹窗里直接看进度/失败，不用跳去设置页
-        val dl by com.xm.habit.util.UpdateDownloader.state.collectAsState()
         AlertDialog(
-            onDismissRequest = { if (dl !is com.xm.habit.util.UpdateDownloader.DownloadState.Progress) {
-                prefs.notifiedVersion = r.tagName; updatePrompt = null
-            } },
+            onDismissRequest = { prefs.notifiedVersion = r.tagName; updatePrompt = null },
             title = { Text(stringResource(R.string.update_new_version_title, r.tagName)) },
             text = {
                 Column {
-                    when (val d = dl) {
-                        is com.xm.habit.util.UpdateDownloader.DownloadState.Progress -> {
-                            LinearProgressIndicator(
-                                progress = { d.percent / 100f },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                if (d.total > 0) stringResource(R.string.update_downloading, d.percent)
-                                else stringResource(R.string.update_download_prepare),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        is com.xm.habit.util.UpdateDownloader.DownloadState.Failed -> {
-                            Text(
-                                stringResource(R.string.update_failed, d.message),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                stringResource(R.string.update_browser_fallback),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        else -> {
-                            if (r.notes.isNotBlank()) {
-                                Text(stringResource(R.string.update_notes_title), style = MaterialTheme.typography.titleSmall)
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    r.notes.take(500).trim(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 10
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                stringResource(R.string.update_bg_hint),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                    if (r.notes.isNotBlank()) {
+                        Text(stringResource(R.string.update_notes_title), style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            r.notes.take(500).trim(),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 10
+                        )
                     }
                 }
             },
             confirmButton = {
-                // 失败态给两条出路：换镜像重试 / 浏览器拉取（校园网弱网两套抗抖机制互补）。
-                // release 为空（安装期错误等）时维持原有「立即更新」。
-                val failed = dl as? com.xm.habit.util.UpdateDownloader.DownloadState.Failed
-                val failedRelease = failed?.release
-                if (failedRelease != null) {
-                    Row {
-                        TextButton(
-                            onClick = {
-                                prefs.notifiedVersion = r.tagName
-                                com.xm.habit.util.UpdateDownloader.download(context, failedRelease, preferMirror = true)
-                                updatePrompt = null
-                            }
-                        ) { Text(stringResource(R.string.update_retry_mirror)) }
-                        TextButton(
-                            onClick = {
-                                prefs.notifiedVersion = r.tagName
-                                if (com.xm.habit.util.UpdateDownloader.openInBrowser(context, failedRelease)) {
-                                    updatePrompt = null
-                                }
-                            }
-                        ) { Text(stringResource(R.string.update_browser_pull)) }
-                    }
-                } else {
-                    val downloading = dl is com.xm.habit.util.UpdateDownloader.DownloadState.Progress
-                    TextButton(
-                        onClick = {
-                            prefs.notifiedVersion = r.tagName
-                            com.xm.habit.util.UpdateDownloader.download(context, r)
-                            updatePrompt = null
-                        },
-                        enabled = !downloading
-                    ) {
-                        Text(
-                            stringResource(
-                                if (downloading) R.string.update_download_prepare
-                                else R.string.update_install_now
-                            )
-                        )
-                    }
-                }
+                TextButton(onClick = {
+                    prefs.notifiedVersion = r.tagName
+                    updatePrompt = null
+                    // 下载源选择与执行都在更新管理面板，引路不代劳
+                    tab = "settings"
+                }) { Text(stringResource(R.string.update_go_manager)) }
             },
             dismissButton = {
                 TextButton(onClick = {

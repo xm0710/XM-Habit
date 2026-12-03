@@ -106,6 +106,60 @@ class Prefs(context: Context) {
         get() = sp.getString("widget_spacing", "normal") ?: "normal"
         set(value) = sp.edit().putString("widget_spacing", value).apply()
 
+    /**
+     * 更新下载源（用户主动选择，切换只影响下一次下载）：
+     * github = GitHub 直链（应用内下载） / mirror = gh-proxy 镜像（应用内下载） /
+     * browser = 浏览器拉取（跳系统浏览器，App 不接管进度）。
+     */
+    var updateSource: String
+        get() = sp.getString("update_source", "github") ?: "github"
+        set(value) = sp.edit().putString("update_source", value).apply()
+
+    // ---- 「待安装」包的持久化状态机（无包 → 下载中 → 待安装 → 已安装/失效）----
+
+    /** 已下载并校验通过的版本 tag；空 = 无待安装包。 */
+    var pendingTag: String
+        get() = sp.getString("pending_tag", "") ?: ""
+        set(value) = sp.edit().putString("pending_tag", value).apply()
+
+    /** 待安装包的 SHA-256（下载完成时算好落库；历史版本无 hash 时为空，只验大小）。 */
+    var pendingSha: String
+        get() = sp.getString("pending_sha", "") ?: ""
+        set(value) = sp.edit().putString("pending_sha", value).apply()
+
+    /** 待安装包的期望大小：复核时文件 length 对不上 = 失效。 */
+    var pendingSize: Long
+        get() = sp.getLong("pending_size", 0L)
+        set(value) = sp.edit().putLong("pending_size", value).apply()
+
+    /** 待安装包路径（filesDir/update/）。 */
+    var pendingPath: String
+        get() = sp.getString("pending_path", "") ?: ""
+        set(value) = sp.edit().putString("pending_path", value).apply()
+
+    /** 清空待安装状态（包失效 / 已安装 / 被新版本取代）。 */
+    fun clearPending() {
+        pendingTag = ""; pendingSha = ""; pendingSize = 0L; pendingPath = ""
+    }
+
+    // ---- 「更新公告」缓存：挂在更新管理面板最下面，离线也能看 ----
+
+    /** 公告对应的版本 tag；空 = 还没同步过。 */
+    var updateNotesTag: String
+        get() = sp.getString("update_notes_tag", "") ?: ""
+        set(value) = sp.edit().putString("update_notes_tag", value).apply()
+
+    /** 最新 Release 的公告正文（原始 body，展示时用 UpdateChecker.displayNotes 清洗）。 */
+    var updateNotes: String
+        get() = sp.getString("update_notes", "") ?: ""
+        set(value) = sp.edit().putString("update_notes", value).apply()
+
+    /** 保存一次公告（tag + 正文一起写，避免新旧错配）。 */
+    fun saveUpdateNotes(tag: String, notes: String) {
+        updateNotesTag = tag
+        updateNotes = notes
+    }
+
     fun all(): Map<String, String> = sp.all.mapValues { it.value.toString() }
 
     /**
@@ -123,7 +177,7 @@ class Prefs(context: Context) {
             "auto_check_update"
         )
         // Long 与 Int 同理：all() 导出时已转字符串，按 String 写回会让 getLong 抛 ClassCastException
-        val longKeys = setOf("last_auto_update_check_at")
+        val longKeys = setOf("last_auto_update_check_at", "pending_size")
         val editor = sp.edit().clear()
         values.forEach { (k, v) ->
             when (k) {

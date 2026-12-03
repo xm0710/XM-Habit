@@ -100,6 +100,16 @@ jobs:
             *beta*|*Beta*|*BETA*) PRE="--prerelease" ;;
           esac
 
+          # 把 APK 的 SHA-256 追加到发布说明末尾：App 内更新校验用
+          # （UpdateChecker 从 body 解析；本地下载完成时算 hash 比对）
+          SHA="$(sha256sum "$FILE" | awk '{print $1}')"
+          {
+            echo
+            echo "---"
+            echo
+            echo "APK SHA-256: \`$SHA\`"
+          } >> "$NOTES"
+
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG 已存在，覆盖附件并刷新说明"
             gh release upload "$TAG" "$FILE" --clobber

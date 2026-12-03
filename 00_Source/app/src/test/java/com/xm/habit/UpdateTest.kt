@@ -22,6 +22,25 @@ class UpdateTest {
         assertEquals(1150001, UpdateChecker.parseVersionCode("v1.15.0-beta1"))
         assertEquals(1150002, UpdateChecker.parseVersionCode("V1.15.0 beta 2"))
         assertEquals(1150099, UpdateChecker.parseVersionCode("v1.15.0"))
+        // v1.21 起用户拍板：测试期不带补丁位与序号（v1.21-beta），补丁位按 0 处理
+        assertEquals(1210001, UpdateChecker.parseVersionCode("v1.21-beta"))
+        assertEquals(1210001, UpdateChecker.parseVersionCode("1.21 beta"))
+        assertEquals(1210099, UpdateChecker.parseVersionCode("v1.21"))
+    }
+
+    @Test
+    fun `display notes strips sha line for announcement`() {
+        // 更新公告按 Release 正文展示，但校验用的 SHA-256 行不该露给用户
+        val notes = "相对上一版本改了什么\n\n- 修复小部件\n- 重写检查更新\n\nSHA-256: " +
+            "3019ec60aabbccddeeff0011223344556677889900aabbccddeeff0011223344"
+        val out = UpdateChecker.displayNotes(notes)
+        assertFalse(out.contains("SHA-256"))
+        assertFalse(out.contains("3019ec60"))
+        assertTrue(out.contains("修复小部件"))
+        assertTrue(out.contains("重写检查更新"))
+        // 无 hash 的普通行原样保留
+        assertEquals("普通说明", UpdateChecker.displayNotes("普通说明"))
+        assertEquals("", UpdateChecker.displayNotes("   "))
     }
 
     @Test

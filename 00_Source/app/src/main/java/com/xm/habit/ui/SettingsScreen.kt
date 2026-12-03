@@ -818,21 +818,39 @@ private fun UpdatePanel(repo: Repository) {
     var result by remember { mutableStateOf<String?>(null) }
     var found by remember { mutableStateOf<com.xm.habit.domain.UpdateChecker.Release?>(null) }
     var autoCheck by remember { mutableStateOf(repo.prefs.autoCheckUpdate) }
+    // 下载源三选一（github/mirror/browser）：切换只影响下一次下载，不自动开始
+    var source by remember { mutableStateOf(repo.prefs.updateSource) }
     val dl by com.xm.habit.util.UpdateDownloader.state.collectAsState()
-    // 安装权限引导：缺「安装未知应用」时先解释再跳系统设置（不静默跳页）
-    var installPermPrompt by rememberSaveable { mutableStateOf(false) }
+    // 「更新公告」缓存：先进面板先读缓存（离线可看），静默刷新成功后原地更新
+    var announcement by remember {
+        mutableStateOf(repo.prefs.updateNotesTag to repo.prefs.updateNotes)
+    }
+
     // 浏览器下载的包落在系统 Downloads，Android 13+ 读不到别的应用的非媒体文件，
-    // 所以不自动扫描，用 SAF 让用户选（零权限，全版本可用）
+    // 所以不自动扫描，用 SAF 让用户选（零权限，全版本可用）；选中的包同样走校验链路
     val pickApk = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            com.xm.habit.util.UpdateDownloader.installFromPickedUri(context, uri) {
-                installPermPrompt = true
-            }
+            com.xm.habit.util.UpdateDownloader.installFromPickedUri(context, uri, found)
         }
     }
-    val tryInstall: (java.io.File) -> Unit = { file ->
-        com.xm.habit.util.UpdateDownloader.installWithPermissionCheck(context, file) {
-            installPermPrompt = true
+
+    // 进面板复核待安装状态：持久化的 pending 恢复成 Ready（或失效清掉）；
+    // 顺带静默刷新「更新公告」缓存（只拉 Release 正文，不弹窗不触发下载）
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.xm.habit.util.UpdateDownloader.refreshPending(context, repo.prefs)
+            runCatching {
+                @Suppress("DEPRECATION")
+                val vn = context.packageManager
+                    .getPackageInfo(context.packageName, 0).versionName ?: ""
+                com.xm.habit.util.UpdateDownloader.check(
+                    com.xm.habit.domain.UpdateChecker.REPO,
+                    com.xm.habit.domain.UpdateChecker.parseVersionCode(vn),
+                    repo.prefs
+                )
+            }.getOrNull()?.let { r ->
+                if (r.notes.isNotBlank()) announcement = r.tagName to r.notes
+            }
         }
     }
 
@@ -843,11 +861,18 @@ private fun UpdatePanel(repo: Repository) {
         }.getOrDefault("")
     }
 
+    // 按选中源派发：browser 跳浏览器；github/mirror 应用内下载
+    val dispatch: (com.xm.habit.domain.UpdateChecker.Release) -> Unit = { r ->
+        com.xm.habit.util.UpdateDownloader.download(context, r, source)
+    }
+
     Text(stringResource(R.string.update_manager), style = MaterialTheme.typography.titleLarge)
     Spacer(Modifier.height(10.dp))
 
     SettingCard {
-        // ---- App 本体：条目行 + 检查更新（图1右上角的文字按钮）----
+        // ---- App 本体：条目行 + 检查更新 ----
+        // 「检查更新」= 检查 + 按所选源执行：有新版且本地无完整包 → 直接按源派发；
+        // 待安装的同版本包已就绪 → 不重复下载，状态区直接显示「立即安装」。
         SettingRow(icon = Icons.Filled.SystemUpdateAlt, label = stringResource(R.string.update_app_body)) {
             TextButton(
                 onClick = {
@@ -857,11 +882,17 @@ private fun UpdatePanel(repo: Repository) {
                     scope.launch {
                         val localCode = com.xm.habit.domain.UpdateChecker.parseVersionCode(versionName)
                         val r = com.xm.habit.util.UpdateDownloader.check(
-                            com.xm.habit.domain.UpdateChecker.REPO, localCode
+                            com.xm.habit.domain.UpdateChecker.REPO, localCode, repo.prefs
                         )
                         checking = false
+                        if (r == null) {
+                            result = context.getString(R.string.update_already_latest)
+                            return@launch
+                        }
                         found = r
-                        result = if (r == null) context.getString(R.string.update_already_latest) else null
+                        val ready = com.xm.habit.util.UpdateDownloader.state.value
+                            as? com.xm.habit.util.UpdateDownloader.DownloadState.Ready
+                        if (ready?.tag != r.tagName) dispatch(r)
                     }
                 },
                 enabled = !checking && !com.xm.habit.util.UpdateDownloader.isDownloading()
@@ -875,7 +906,7 @@ private fun UpdatePanel(repo: Repository) {
             color = Tone.muted
         )
 
-        // ---- 下载状态：进度 / 速度 / 取消（图1「应用下载中 0% · 96.3 KB/s · ✕」）----
+        // ---- 下载状态机视图：下载中 / 待安装 / 失败 ----
         when (val d = dl) {
             is com.xm.habit.util.UpdateDownloader.DownloadState.Progress -> {
                 Spacer(Modifier.height(6.dp))
@@ -894,6 +925,7 @@ private fun UpdatePanel(repo: Repository) {
                         )
                         Spacer(Modifier.width(8.dp))
                     }
+                    // 关闭按钮只取消下载，不删已完成的包
                     IconButton(onClick = { com.xm.habit.util.UpdateDownloader.cancel() }) {
                         Icon(
                             Icons.Filled.Close,
@@ -906,13 +938,21 @@ private fun UpdatePanel(repo: Repository) {
                     progress = { d.percent / 100f },
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text(
-                    if (d.viaMirror) stringResource(R.string.update_mirror_retry)
-                    else stringResource(R.string.update_bg_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Tone.muted,
-                    modifier = Modifier.padding(top = 6.dp)
-                )
+            }
+            is com.xm.habit.util.UpdateDownloader.DownloadState.Ready -> {
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.update_ready_state, d.tag),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    // 安装 = 复制到缓存目录 → FileProvider → 系统包安装器；
+                    // App 不做自己的确认框，强确认交给系统弹窗
+                    TextButton(
+                        onClick = { com.xm.habit.util.UpdateDownloader.install(context, d.file) }
+                    ) { Text(stringResource(R.string.update_install_now)) }
+                }
             }
             is com.xm.habit.util.UpdateDownloader.DownloadState.Failed -> {
                 Spacer(Modifier.height(6.dp))
@@ -921,22 +961,13 @@ private fun UpdatePanel(repo: Repository) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
-                // 失败出路：换镜像重试 / 浏览器拉取 / 从下载目录选包安装。
-                // release 为空（安装期错误）时这些按钮无法定位版本，只显示文案。
-                val failedRelease = d.release
-                if (failedRelease != null) {
-                    Row {
+                Row {
+                    // 重试入口：用当前选中的源再来一次
+                    if (found != null) {
                         TextButton(
-                            onClick = {
-                                com.xm.habit.util.UpdateDownloader.download(context, failedRelease, preferMirror = true)
-                            },
+                            onClick = { dispatch(found!!) },
                             enabled = !com.xm.habit.util.UpdateDownloader.isDownloading()
-                        ) { Text(stringResource(R.string.update_retry_mirror)) }
-                        TextButton(
-                            onClick = {
-                                com.xm.habit.util.UpdateDownloader.openInBrowser(context, failedRelease)
-                            }
-                        ) { Text(stringResource(R.string.update_browser_pull)) }
+                        ) { Text(stringResource(R.string.update_retry)) }
                     }
                     TextButton(
                         onClick = {
@@ -945,17 +976,6 @@ private fun UpdatePanel(repo: Repository) {
                             )
                         }
                     ) { Text(stringResource(R.string.update_pick_apk)) }
-                }
-            }
-            is com.xm.habit.util.UpdateDownloader.DownloadState.Done -> {
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.update_done_installed),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(onClick = { tryInstall(d.file) }) { Text(stringResource(R.string.update_install_now)) }
                 }
             }
             else -> {}
@@ -985,10 +1005,10 @@ private fun UpdatePanel(repo: Repository) {
                     }
                     Spacer(Modifier.height(8.dp))
                     Button(
-                        onClick = { com.xm.habit.util.UpdateDownloader.download(context, r) },
+                        onClick = { dispatch(r) },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !com.xm.habit.util.UpdateDownloader.isDownloading()
-                    ) { Text(stringResource(R.string.update_install_now)) }
+                    ) { Text(stringResource(R.string.update_download)) }
                 }
                 result != null -> {
                     Text(result!!, style = MaterialTheme.typography.bodySmall, color = Tone.muted)
@@ -1005,11 +1025,25 @@ private fun UpdatePanel(repo: Repository) {
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
 
-        // ---- 下载源：内置锁定，只有一个 GitHub ----
-        SettingRow(icon = null, label = stringResource(R.string.update_source)) {
+        // ---- 下载源：三选一，切换只影响下一次下载 ----
+        Column(Modifier.padding(vertical = 8.dp)) {
+            Text(stringResource(R.string.update_source), style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(4.dp))
+            RowSelectGroup(
+                listOf(
+                    "github" to stringResource(R.string.update_src_github),
+                    "mirror" to stringResource(R.string.update_src_mirror),
+                    "browser" to stringResource(R.string.update_src_browser)
+                ),
+                source
+            ) {
+                source = it
+                repo.prefs.updateSource = it
+            }
+            Spacer(Modifier.height(4.dp))
             Text(
-                stringResource(R.string.update_source_github),
-                style = MaterialTheme.typography.bodySmall,
+                stringResource(R.string.update_source_hint),
+                style = MaterialTheme.typography.labelSmall,
                 color = Tone.muted
             )
         }
@@ -1022,35 +1056,40 @@ private fun UpdatePanel(repo: Repository) {
         }
     }
 
-    if (installPermPrompt) {
-        AlertDialog(
-            onDismissRequest = { installPermPrompt = false },
-            title = { Text(stringResource(R.string.update_perm_title)) },
-            text = { Text(stringResource(R.string.update_perm_text)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    installPermPrompt = false
-                    context.startActivity(
-                        android.content.Intent(
-                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            android.net.Uri.parse("package:${context.packageName}")
-                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                }) { Text(stringResource(R.string.update_perm_go)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { installPermPrompt = false }) { Text(stringResource(R.string.update_later)) }
-            }
-        )
-    }
-
     Spacer(Modifier.height(10.dp))
     Text(stringResource(R.string.update_repo_locked), style = MaterialTheme.typography.labelSmall, color = Tone.muted)
     Text(stringResource(R.string.update_repo_locked_hint), style = MaterialTheme.typography.labelSmall, color = Tone.muted)
     Spacer(Modifier.height(8.dp))
     Text(stringResource(R.string.update_install_note), style = MaterialTheme.typography.labelSmall, color = Tone.muted)
-}
 
+    Spacer(Modifier.height(14.dp))
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+    Spacer(Modifier.height(8.dp))
+    // ---- 更新公告：面板最底部，固定展示最新 Release 的说明文本（用户规格：
+    //      内容默认按 Release 正文来，离线读缓存；本次检查到的结果优先展示）----
+    Text(stringResource(R.string.update_announcement_title), style = MaterialTheme.typography.titleSmall)
+    Spacer(Modifier.height(4.dp))
+    val aTag = found?.tagName ?: announcement.first
+    val aNotes = found?.notes?.takeIf { it.isNotBlank() } ?: announcement.second
+    if (aTag.isNotBlank()) {
+        Text(
+            stringResource(R.string.update_announcement_tag, aTag),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Spacer(Modifier.height(4.dp))
+    }
+    val announcementBody = com.xm.habit.domain.UpdateChecker.displayNotes(aNotes)
+    if (announcementBody.isBlank()) {
+        Text(
+            stringResource(R.string.update_announcement_empty),
+            style = MaterialTheme.typography.bodySmall,
+            color = Tone.muted
+        )
+    } else {
+        Text(announcementBody, style = MaterialTheme.typography.bodySmall)
+    }
+}
 /** 下载速度格式化：B/s → KB/s → MB/s。 */
 private fun formatSpeed(bps: Long): String = when {
     bps >= 1024 * 1024 -> String.format("%.1f MB/s", bps / 1024f / 1024f)

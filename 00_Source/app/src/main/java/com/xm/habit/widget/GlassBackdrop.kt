@@ -5,12 +5,15 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import java.io.File
 import java.io.FileOutputStream
@@ -32,11 +35,17 @@ import kotlin.math.sqrt
  *   - 调尺寸：缓存键含组件尺寸，onAppWidgetOptionsChanged 重新渲染时按新宽高比重裁
  *
  * 与 WidgetKit 头注释「不传位图」的关系：那条铁律针对的是网格小格
- * （几十张小图加起来超 Binder 1MB 事务上限）。玻璃背景是唯一有意控制的例外——
- * 单张图烘焙尺寸封顶 [MAX_W]，ARGB 下约 470KB，事务安全余量充足。
+ * （几十张小图加起来超 Binder 1MB 事务上限）。玻璃/磨砂背景是唯一有意控制的例外——
+ * 单张图烘焙尺寸封顶 [MAX_PIXELS]（≈600KB ARGB），事务安全余量充足。
+ *
+ * [frost] 磨砂烘焙：同一套尺寸/圆角管线，内容换成喷砂纹理 + 白蒙层 + 细噪，
+ * 不读壁纸、无 ROM 限制。它的存在意义不止观感——v1.20.0 的 ClipImageView
+ * 自定义 View 在小米/VIVO 桌面都无法创建（@RemoteView 注解并不能保证 OEM 桌面
+ * 买账，反射失败 = 整个组件 InflateException），烘焙位图 + 系统 ImageView 是
+ * 全桌面兼容的唯一解，同时根治 layer-list bitmap 不被圆角裁剪的「布料溢出」。
  *
  * 失败降级：读不到壁纸（ROM 限制/无壁纸）或任何一步异常都返回 null，
- * shell() 会退回磨砂 drawable，绝不白屏。
+ * shell() 会退回静态 drawable，绝不白屏。
  */
 object GlassBackdrop {
 
@@ -95,8 +104,9 @@ object GlassBackdrop {
 
         decode(cache)?.let { return@runCatching it }
         if (widgetId < 0) {
-            // 局部刷新（打卡后顶栏更新）：组件尺寸未知，直接复用最近烘焙结果
-            dir.listFiles()?.maxByOrNull { it.lastModified() }
+            // 局部刷新（打卡后顶栏更新）：组件尺寸未知，直接复用最近烘焙的玻璃图。
+            // 只认本模式前缀：frost 与 glass 共目录，捡错了会张冠李戴。
+            dir.listFiles { f -> f.name.startsWith("w") }?.maxByOrNull { it.lastModified() }
                 ?.let { return@runCatching decode(it) }
         }
 
@@ -118,6 +128,27 @@ object GlassBackdrop {
         baked
     }.getOrNull()
 
+    /**
+     * 取该组件的磨砂背景位图：喷砂纹理 + 白蒙层 + 细噪 + 圆角 alpha，不读壁纸。
+     * 缓存键只有尺寸（纹理固定），与玻璃共用缓存目录、共用清理策略。
+     */
+    fun frost(context: Context, widgetId: Int): Bitmap? = runCatching {
+        val dir = File(context.filesDir, "glass").apply { mkdirs() }
+        val (wDp, hDp) = sizeDp(context, widgetId)
+        val cache = File(dir, "frost_${wDp}x${hDp}.png")
+
+        decode(cache)?.let { return@runCatching it }
+        if (widgetId < 0) {
+            // 局部刷新：组件尺寸未知，复用最近烘焙的磨砂图（只认本模式前缀）
+            dir.listFiles { f -> f.name.startsWith("frost_") }?.maxByOrNull { it.lastModified() }
+                ?.let { return@runCatching decode(it) }
+        }
+        val baked = bakeFrost(context, wDp, hDp)
+        save(cache, baked)
+        prune(dir)
+        baked
+    }.getOrNull()
+
     // ---------- 尺寸与缓存 ----------
 
     private fun sizeDp(context: Context, widgetId: Int): Pair<Int, Int> {
@@ -128,6 +159,85 @@ object GlassBackdrop {
             if (w > 0 && h > 0) return w to h
         }
         return FALLBACK_W to FALLBACK_H
+    }
+
+    /**
+     * 按 dp 尺寸算烘焙图 px（长边 [MAX_W] + 总像素 [MAX_PIXELS] 双封顶）。
+     * 玻璃与磨砂共用，保证缓存键一致、事务体积一致。
+     */
+    private fun bakeSize(wDp: Int, hDp: Int): Pair<Int, Int> {
+        val aspect = wDp.toFloat() / hDp.coerceAtLeast(1)
+        var bw = if (aspect >= 1f) MAX_W else (MAX_W * aspect).roundToInt()
+        var bh = if (aspect >= 1f) (MAX_W / aspect).roundToInt() else MAX_W
+        bw = bw.coerceAtLeast(80)
+        bh = bh.coerceAtLeast(80)
+        if (bw.toLong() * bh > MAX_PIXELS) {
+            val k = sqrt(MAX_PIXELS.toFloat() / (bw.toLong() * bh))
+            bw = (bw * k).roundToInt().coerceAtLeast(80)
+            bh = (bh * k).roundToInt().coerceAtLeast(80)
+        }
+        return bw to bh
+    }
+
+    /** 圆角半径换算：dp → 当前烘焙图上的 px。 */
+    private fun cornerPx(context: Context, wDp: Int, bw: Int): Float {
+        val density = context.resources.displayMetrics.density
+        val scale = bw / (wDp * density).coerceAtLeast(1f)
+        return (CORNER_DP * density * scale).coerceIn(8f, 64f)
+    }
+
+    /** 圆角 alpha 烘进位图（DST_IN）：根治 layer-list bitmap 不被圆角裁剪的溢出。 */
+    private fun applyCornerAlpha(bmp: Bitmap, corner: Float) {
+        val mask = Bitmap.createBitmap(bmp.width, bmp.height, Bitmap.Config.ARGB_8888)
+        Canvas(mask).drawRoundRect(
+            RectF(0f, 0f, bmp.width.toFloat(), bmp.height.toFloat()), corner, corner,
+            Paint().apply { isAntiAlias = true; color = Color.BLACK }
+        )
+        Canvas(bmp).drawBitmap(
+            mask, 0f, 0f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+            }
+        )
+        mask.recycle()
+    }
+
+    /**
+     * 磨砂烘焙：纹理平铺（BitmapShader）→ 60% 白蒙层 → 细噪平铺 → 顶部高光 → 圆角 alpha。
+     * 配方与旧 widget_card_frosted drawable 对齐（蒙版 70%→60% 是 v2 调过的浓度）。
+     */
+    private fun bakeFrost(context: Context, wDp: Int, hDp: Int): Bitmap {
+        val (bw, bh) = bakeSize(wDp, hDp)
+        val density = context.resources.displayMetrics.density
+        val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+
+        // 喷砂粗颗粒 + 细噪底味，两张纹理平铺（shader REPEAT 免手写循环）
+        fun tile(resId: Int) {
+            val tex = BitmapFactory.decodeResource(context.resources, resId)
+                ?: return
+            val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                shader = BitmapShader(tex, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+            }
+            canvas.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), paint)
+        }
+        tile(com.xm.habit.R.drawable.widget_frost_grain)
+        // 白蒙层压在纹理上（old drawable 的 #B3FFFFFF → v2 的 60%）
+        canvas.drawColor(0x99FFFFFF.toInt())
+        tile(com.xm.habit.R.drawable.widget_noise)
+
+        // 顶部高光带（old drawable 的 #3CFFFFFF 渐变）
+        val hiBand = (bh * 0.25f).roundToInt().coerceAtLeast(1)
+        val hiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, hiBand.toFloat(),
+                0x3CFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, bw.toFloat(), hiBand.toFloat(), hiPaint)
+
+        applyCornerAlpha(bmp, cornerPx(context, wDp, bw))
+        return bmp
     }
 
     private fun decode(f: File): Bitmap? =
@@ -148,21 +258,11 @@ object GlassBackdrop {
     // ---------- 烘焙 ----------
 
     private fun bake(context: Context, wall: Bitmap, wDp: Int, hDp: Int): Bitmap {
-        val density = context.resources.displayMetrics.density
-        val aspect = wDp.toFloat() / hDp.coerceAtLeast(1)
-        var bw = if (aspect >= 1f) MAX_W else (MAX_W * aspect).roundToInt()
-        var bh = if (aspect >= 1f) (MAX_W / aspect).roundToInt() else MAX_W
-        bw = bw.coerceAtLeast(80)
-        bh = bh.coerceAtLeast(80)
-        // 总像素封顶：长边限制挡不住方形组件，这里统一压到安全面积内
-        if (bw.toLong() * bh > MAX_PIXELS) {
-            val k = sqrt(MAX_PIXELS.toFloat() / (bw.toLong() * bh))
-            bw = (bw * k).roundToInt().coerceAtLeast(80)
-            bh = (bh * k).roundToInt().coerceAtLeast(80)
-        }
+        val (bw, bh) = bakeSize(wDp, hDp)
         // 烘焙图 px / 组件真实 px：dp→px 的换算都靠它折算
+        val density = context.resources.displayMetrics.density
         val scale = bw / (wDp * density).coerceAtLeast(1f)
-        val corner = (CORNER_DP * density * scale).coerceIn(8f, 64f)
+        val corner = cornerPx(context, wDp, bw)
 
         // ① 居中裁剪到组件宽高比 + 降采样
         val cropped = cropToAspect(wall, bw.toFloat() / bh)
@@ -244,20 +344,8 @@ object GlassBackdrop {
         }
         bmp.setPixels(out, 0, bw, 0, 0, bw, bh)
 
-        // ⑦ 圆角 alpha：DST_IN 蒙版烘焙进位图，顺带根治 layer-list bitmap
-        //    不被圆角裁剪的「布料溢出」问题
-        val mask = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-        Canvas(mask).drawRoundRect(
-            RectF(0f, 0f, bw.toFloat(), bh.toFloat()), corner, corner,
-            Paint().apply { isAntiAlias = true; color = Color.BLACK }
-        )
-        Canvas(bmp).drawBitmap(
-            mask, 0f, 0f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-            }
-        )
-        mask.recycle()
+        // ⑦ 圆角 alpha：DST_IN 烘焙进位图
+        applyCornerAlpha(bmp, corner)
         return bmp
     }
 

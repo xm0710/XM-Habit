@@ -10,7 +10,9 @@ object UpdateChecker {
         val tagName: String,
         val versionCode: Int,
         val apkUrl: String,
-        val notes: String
+        val notes: String,
+        /** APK 的 SHA-256（release-apk.yml 发布时追加到正文，历史版本为空串）。 */
+        val sha: String = ""
     )
 
     /**
@@ -48,6 +50,19 @@ object UpdateChecker {
 
     /** 是否有新版本。远程 code 大于本地 code 才提示。 */
     fun hasUpdate(remoteCode: Int, localCode: Int): Boolean = remoteCode > localCode && remoteCode > 0
+
+    /**
+     * 更新公告展示文本：Release 正文去掉「SHA-256: …」校验行（那是给下载校验用的，
+     * 不该出现在用户看的公告里），再掐掉首尾空白。
+     */
+    fun displayNotes(notes: String): String =
+        notes.split('\n')
+            .filterNot { SHA_LINE.containsMatchIn(it) }
+            .joinToString("\n")
+            .trim()
+
+    /** Release 正文里的校验行：SHA-256 + 64 位十六进制。 */
+    private val SHA_LINE = Regex("""SHA-256[:\s]*[0-9a-fA-F]{64}""", RegexOption.IGNORE_CASE)
 
     /** 极简 JSON 字符串取值（转义引号按普通字符处理，GitHub 返回为标准 JSON）。 */
     private fun stringField(json: String, key: String): String? {
@@ -118,8 +133,10 @@ object UpdateChecker {
             searchFrom = idx + 22
         }
         val notes = stringField(json, "body") ?: ""
+        // 下载校验用：工作流发布时在正文追加的 APK SHA-256（大小写不敏感）
+        val sha = Regex("SHA-256[:\\\\s]+([0-9a-fA-F]{64})").find(notes)?.groupValues?.get(1)?.lowercase() ?: ""
         // 没有 APK 时给个空串，调用方据此提示"该版本无 APK"
-        return Release(tag, code, apkUrl ?: "", notes)
+        return Release(tag, code, apkUrl ?: "", notes, sha)
     }
 
     /** 构造 GitHub Releases API 地址。repo 格式：owner/name。 */

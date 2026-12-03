@@ -76,16 +76,16 @@ class WidgetRedesignTest {
         val kit = src("widget/WidgetKit.kt")
         // 回归守卫：位图方案会让 RemoteViews 超过 Binder 1MB 上限（8×7 格 ≈1.3MB），
         // 表现为桌面「载入窗口小部件时出现问题」。格子只允许传颜色 int。
-        // 唯一例外：玻璃背景整卡一张烘焙位图（GlassBackdrop 封顶 ≤480px），只许一处；
-        // 磨砂分支用 setImageViewResource 显式重置 src，防视图复用残留玻璃位图。
+        // 受控例外：玻璃/磨砂背景整卡一张烘焙位图（GlassBackdrop 双封顶 ≤600KB），
+        // 共两处；烘焙失败时 setImageViewResource 走静态 drawable 降级。
         assertEquals(
-            "setImageViewBitmap 只允许玻璃烘焙一处",
-            1,
+            "setImageViewBitmap 只允许玻璃+磨砂烘焙两处",
+            2,
             Regex("setImageViewBitmap").findAll(kit).count()
         )
         assertTrue(
-            "磨砂分支显式重置 src",
-            Regex("""paintFrosted[\s\S]*?setImageViewResource\(R\.id\.card_frosted""").find(kit) != null
+            "烘焙失败走静态 drawable 降级",
+            Regex("""paintFrostedFallback[\s\S]*?setImageViewResource\(R\.id\.card_frosted""").find(kit) != null
         )
         assertFalse("不再需要位图缓存", kit.contains("LruCache"))
         assertFalse("不再画圆角位图", kit.contains("drawRoundRect"))
