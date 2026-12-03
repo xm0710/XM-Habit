@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,9 +59,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -83,6 +89,38 @@ import kotlin.math.roundToInt
  */
 private val NAME_W = 76.dp
 
+/**
+ * 长按拖动排序的临时状态（v1.22 alpha 2）。
+ *
+ * 组合期只会读 [id] 与 [rows]，所以只有这两个用 mutableStateOf；
+ * 行高、累计位移、拖拽起点都是手势内部状态，用普通字段即可，
+ * 否则手指每移动一像素都会触发一次重组。
+ */
+private class HabitDragState {
+    /** 正在被拖动的习惯 id（长按已触发且未松手） */
+    var id by mutableStateOf<String?>(null)
+
+    /** 当前显示顺序（习惯 id）。松手时整份写回 sort_order */
+    var rows by mutableStateOf<List<String>>(emptyList())
+
+    /** 按下那一刻的顺序：没真动过就不写库，避免白跑一次 changed() */
+    var startRows: List<String> = emptyList()
+
+    /**
+     * 库里的完整成员表（与 [rows] 分开维护）。
+     *
+     * 收尾写库时用 `rows + allIds` 去重：万一拖拽期间列表成员变了，
+     * rows 会缺人，只写 rows 会让缺席那条留着旧 sort_order，序号撞车、顺序漂移。
+     */
+    var allIds: List<String> = emptyList()
+
+    /** 单行实际高度（px），由 onGloballyPositioned 实测，不写死 */
+    var rowHeight: Float = 0f
+
+    /** 手指累计位移（px）。换位后按行高回冲，避免误差累积 */
+    var accum: Float = 0f
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(repo: Repository, onAddHabit: () -> Unit, onEditHabit: (String) -> Unit) {
@@ -95,18 +133,56 @@ fun HomeScreen(repo: Repository, onAddHabit: () -> Unit, onEditHabit: (String) -
     var anchorText by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     val anchor = runCatching { LocalDate.parse(anchorText) }.getOrDefault(LocalDate.now())
     var quick by remember { mutableStateOf<Pair<Habit, String>?>(null) }
+    val haptic = LocalHapticFeedback.current
+    // 长按排序的临时状态。只活在本轮组合里：松手写库后 version 回流，
+    // 下面 ordered 会重新以库里的 sort_order 为准。
+    val drag = remember { HabitDragState() }
 
     val start = WeekUtils.weekStart(repo.prefs.weekStart)
     val dates = WeekUtils.dates(anchor, start)
     val from = dates.first().toString()
     val to = dates.last().toString()
     val habits = remember(version) { repo.habits(false) }
+    /*
+     * 显示顺序以 drag.rows 为准（拖拽中实时换位）；库里的顺序每变一次就同步一次。
+     * 拖拽进行中不同步——否则用户手指还在拖，列表被库里的旧顺序拽回去。
+     */
+    LaunchedEffect(habits) {
+        drag.allIds = habits.map { it.id }
+        if (drag.id == null) drag.rows = drag.allIds
+    }
+    val ordered = remember(habits, drag.rows) {
+        val byId = habits.associateBy { it.id }
+        // 先按拖拽顺序取，再用库里的列表补齐（新增习惯、排序残影都能兜住）
+        val shown = drag.rows.mapNotNull { byId[it] }.distinctBy { it.id }
+        shown + habits.filter { h -> shown.none { it.id == h.id } }
+    }
+    // TalkBack 用不了拖动，给它一条「上移 / 下移」的动作路径，落库逻辑与拖动共用
+    val moveHabit: (String, Int) -> Unit = { id, delta ->
+        val ids = ordered.map { it.id }.toMutableList()
+        val from = ids.indexOf(id)
+        if (from >= 0) {
+            val to = (from + delta).coerceIn(0, ids.lastIndex)
+            if (to != from) {
+                ids.removeAt(from)
+                ids.add(to, id)
+                drag.rows = ids
+                repo.reorderHabits(ids)
+            }
+        }
+    }
     val checks = remember(version, from, to) { repo.checks(from = from, to = to).associateBy { it.habitId to it.date } }
     val skips = remember(version) { repo.skips().map { it.habitId to it.date }.toSet() }
     val noteDays = remember(version) { repo.notes().map { it.habitId to it.date }.toSet() }
     val today = LocalDate.now().toString()
     val isThisWeek = WeekUtils.dates(LocalDate.now(), start).first() == dates.first()
-    val reached = habits.count { h -> weekDaysDone(repo, h, from, to) >= h.weeklyGoal }
+    // 卡顿修复：格子切换 tab 时新旧两页同时组合，weekDaysDone 原来对每个习惯
+    // 都查一次数据库（组合期主线程 IO），N 个习惯 × 2 页 = 2N 次查询，掉帧明显。
+    // 改用上面已加载的 checks 内存表算，零查询。
+    val doneDaysByHabit = remember(version, from, to, checks) {
+        habits.associate { h -> h.id to weekDaysDone(h, checks) }
+    }
+    val reached = habits.count { h -> (doneDaysByHabit[h.id] ?: 0) >= h.weeklyGoal }
     val daysWithCheck = dates.count { d ->
         habits.any { h -> (checks[h.id to d.toString()]?.count ?: 0) > 0 }
     }
@@ -224,35 +300,88 @@ fun HomeScreen(repo: Repository, onAddHabit: () -> Unit, onEditHabit: (String) -
             LaunchedEffect(entered, habits.size) {
                 if (entered) visibleRows = habits.size
             }
-            habits.forEachIndexed { index, habit ->
-                AnimatedVisibility(
-                    visible = index < visibleRows,
-                    enter = if (LocalMotion.current.reduced)
-                        fadeIn(animationSpec = tween(AppAnim.REDUCED))
-                    else fadeIn(animationSpec = tween(AppAnim.ROW, easing = AppAnim.fastOutSlowIn)) +
-                        slideInVertically(
-                            animationSpec = tween(AppAnim.ROW, easing = AppAnim.fastOutSlowIn),
-                            initialOffsetY = { 48 }   // ≈16dp @xxhdpi，进入起点
+            ordered.forEachIndexed { index, habit ->
+                // key 必须有：换位时如果只靠位置标识，正在拖动那一行的 pointerInput
+                // 会被当成「新内容」销毁重建，手势当场断掉。
+                key(habit.id) {
+                    AnimatedVisibility(
+                        visible = index < visibleRows,
+                        enter = if (LocalMotion.current.reduced)
+                            fadeIn(animationSpec = tween(AppAnim.REDUCED))
+                        else fadeIn(animationSpec = tween(AppAnim.ROW, easing = AppAnim.fastOutSlowIn)) +
+                            slideInVertically(
+                                animationSpec = tween(AppAnim.ROW, easing = AppAnim.fastOutSlowIn),
+                                initialOffsetY = { 48 }   // ≈16dp @xxhdpi，进入起点
+                            )
+                    ) {
+                        HabitRow(
+                            habit = habit,
+                            dates = dates,
+                            today = today,
+                            checks = checks,
+                            skips = skips,
+                            noteDays = noteDays,
+                            doneDays = doneDaysByHabit[habit.id] ?: 0,
+                            dragging = drag.id == habit.id,
+                            onEditHabit = { onEditHabit(habit.id) },
+                            onCheck = { date -> repo.cycleCheck(habit.id, date) },
+                            onLongPress = { date -> quick = habit to date },
+                            onMoveUp = { moveHabit(habit.id, -1) },
+                            onMoveDown = { moveHabit(habit.id, 1) },
+                            rowModifier = Modifier.onGloballyPositioned {
+                                drag.rowHeight = it.size.height.toFloat()
+                            },
+                            dragModifier = Modifier.pointerInput(habit.id) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        drag.id = habit.id
+                                        drag.startRows = drag.rows
+                                        drag.accum = 0f
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    },
+                                    onDrag = drag@{ change, amount ->
+                                        if (drag.id != habit.id) return@drag
+                                        val h = drag.rowHeight
+                                        if (h <= 1f) return@drag
+                                        change.consume()
+                                        drag.accum += amount.y
+                                        val from = drag.rows.indexOf(habit.id)
+                                        if (from < 0) return@drag
+                                        // 位移跨过半行就换位，换完按行高回冲
+                                        val to = (from + (drag.accum / h).roundToInt()).coerceIn(0, drag.rows.lastIndex)
+                                        if (to != from) {
+                                            drag.rows = drag.rows.toMutableList().apply {
+                                                removeAt(from)
+                                                add(to, habit.id)
+                                            }
+                                            drag.accum -= (to - from) * h
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        drag.id = null
+                                        drag.accum = 0f
+                                        // 去重后仍以拖出来的顺序为准，缺席的成员排在末尾
+                                        val ids = (drag.rows + drag.allIds).distinct()
+                                        if (ids != drag.allIds) repo.reorderHabits(ids)
+                                    },
+                                    onDragCancel = {
+                                        drag.id = null
+                                        drag.accum = 0f
+                                        drag.rows = drag.startRows
+                                    }
+                                )
+                            }
                         )
-                ) {
-                    HabitRow(
-                        habit = habit,
-                        dates = dates,
-                        today = today,
-                        checks = checks,
-                        skips = skips,
-                        noteDays = noteDays,
-                        doneDays = weekDaysDone(repo, habit, from, to),
-                        onEditHabit = { onEditHabit(habit.id) },
-                        onCheck = { date -> repo.cycleCheck(habit.id, date) },
-                        onLongPress = { date -> quick = habit to date }
-                    )
+                    }
                 }
             }
         }
 
         Spacer(Modifier.height(Space.x3))
         Text(stringResource(R.string.tap_checkin_hint), style = MaterialTheme.typography.labelSmall, color = Tone.muted)
+        Spacer(Modifier.height(Space.x1))
+        Text(stringResource(R.string.habit_reorder_hint), style = MaterialTheme.typography.labelSmall, color = Tone.muted)
         Spacer(Modifier.height(Space.x4))
         Button(
             onClick = onAddHabit,
@@ -271,6 +400,9 @@ fun HomeScreen(repo: Repository, onAddHabit: () -> Unit, onEditHabit: (String) -
  *
  * 名称列本身就是编辑入口——原先那个 22dp 的「⚙」既低于触控下限又挤占列宽，
  * 现在整列 76dp × 行高都是热区，语义上也更符合「点名字改习惯」。
+ *
+ * v1.22 alpha 2 起名称列再叠一个长按拖动：长按整行进入排序，上下拖换顺序。
+ * 格子那边已经有「长按编辑数值」，两个长按不冲突——热区不同、语义也不同。
  */
 @Composable
 private fun HabitRow(
@@ -281,18 +413,42 @@ private fun HabitRow(
     skips: Set<Pair<String, String>>,
     noteDays: Set<Pair<String, String>>,
     doneDays: Int,
+    dragging: Boolean,
     onEditHabit: () -> Unit,
     onCheck: (String) -> Unit,
-    onLongPress: (String) -> Unit
+    onLongPress: (String) -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    rowModifier: Modifier = Modifier,
+    dragModifier: Modifier = Modifier
 ) {
     val editDesc = stringResource(R.string.edit_habit_desc)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // 读屏文案必须带习惯名：光念「编辑习惯」，视障用户不知道改的是哪一条
+    val nameDesc = "${habit.name}，$editDesc"
+    val moveUp = stringResource(R.string.habit_move_up)
+    val moveDown = stringResource(R.string.habit_move_down)
+    Row(rowModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(
             Modifier
                 .width(NAME_W)
                 .clip(RoundedCornerShape(Radius.sm))
+                // 抓取态高亮：手指按住不动也知道「已经抓住了」
+                .background(
+                    if (dragging) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent,
+                    RoundedCornerShape(Radius.sm)
+                )
                 .clickable(onClick = onEditHabit)
-                .semantics { contentDescription = editDesc }
+                // 手势放在 clickable 之后（更靠内容侧），长按拖动能先拿到事件；
+                // 一旦开始拖动，clickable 会因超出行进阈值自行取消，不会误触编辑。
+                .then(dragModifier)
+                .semantics {
+                    contentDescription = nameDesc
+                    // 拖动没法用读屏完成，给它两个动作做等价入口
+                    customActions = listOf(
+                        CustomAccessibilityAction(moveUp) { onMoveUp(); true },
+                        CustomAccessibilityAction(moveDown) { onMoveDown(); true }
+                    )
+                }
                 .padding(vertical = Space.x1, horizontal = 2.dp)
         ) {
             Text("${habit.icon ?: ""}${habit.name.take(4)}", style = MaterialTheme.typography.bodySmall, maxLines = 1)
@@ -521,10 +677,16 @@ private fun CheckCell(
     }
 }
 
-private fun weekDaysDone(repo: Repository, habit: Habit, from: String, to: String): Int =
-    repo.checks(habit.id, from, to).count { c ->
-        c.count > 0 && (habit.partialStreak || c.count >= habit.dailyTarget)
-    }
+/**
+ * 从已加载的本周 checks 内存表算达标天数，不再查库。
+ * 调用方传入的 checks 已按 (habitId, date) 索引且限定在本周区间。
+ */
+private fun weekDaysDone(
+    habit: Habit,
+    checks: Map<Pair<String, String>, com.xm.habit.data.Check>
+): Int = checks.entries.count { (key, c) ->
+    key.first == habit.id && c.count > 0 && (habit.partialStreak || c.count >= habit.dailyTarget)
+}
 
 @Composable
 fun QuickEditDialog(repo: Repository, habit: Habit, date: String, onDismiss: () -> Unit) {

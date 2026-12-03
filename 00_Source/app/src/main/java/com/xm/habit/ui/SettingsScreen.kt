@@ -114,7 +114,10 @@ fun SettingsScreen(
     repo: Repository,
     onEditHabit: (String?) -> Unit,
     onOpenNotes: () -> Unit,
-    onSubPageChange: (Boolean) -> Unit = {}
+    onSubPageChange: (Boolean) -> Unit = {},
+    /** 一次性事件：更新弹窗点「立即更新」后直达更新管理二级页 */
+    openUpdate: Boolean = false,
+    onConsumeOpenUpdate: () -> Unit = {}
 ) {
     val version by repo.version.collectAsState()
     val context = LocalContext.current
@@ -123,6 +126,15 @@ fun SettingsScreen(
 
     // 二级页先返回上一级（逐层返回）
     BackHandler(enabled = sub != null) { sub = null }
+
+    // 弹窗引路：打开更新管理二级页，立刻消费掉事件。
+    // 不消费的话，用户在二级页里返回、切走 tab 再切回来，会被这个残留信号强行再推进一次。
+    LaunchedEffect(openUpdate) {
+        if (openUpdate) {
+            sub = SUB_UPDATE
+            onConsumeOpenUpdate()
+        }
+    }
 
     // 二级页开关上报给 AppRoot：二级页收起底部导航栏，返回设置列表时恢复
     LaunchedEffect(sub) { onSubPageChange(sub != null) }
@@ -1135,7 +1147,9 @@ private fun UpdatePanel(repo: Repository) {
         )
         Spacer(Modifier.height(4.dp))
     }
-    val announcementBody = com.xm.habit.domain.UpdateChecker.displayNotes(aNotes)
+    // 与弹窗同一口径：只展示用户公告/更新内容，剔掉自动版本对比与 SHA 行；
+    // 走 Markdown 渲染，标题、分组、列表都有版式
+    val announcementBody = com.xm.habit.domain.UpdateChecker.dialogNotes(aNotes)
     if (announcementBody.isBlank()) {
         Text(
             stringResource(R.string.update_announcement_empty),
@@ -1143,7 +1157,7 @@ private fun UpdatePanel(repo: Repository) {
             color = Tone.muted
         )
     } else {
-        Text(announcementBody, style = MaterialTheme.typography.bodySmall)
+        MarkdownText(announcementBody)
     }
 }
 /** 下载速度格式化：B/s → KB/s → MB/s。 */

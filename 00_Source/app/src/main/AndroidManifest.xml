@@ -3,6 +3,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 后台下载保活：前台服务（Android 14+ 需声明具体类型） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 应用内更新：PackageInstaller 提交安装会话需要声明；实际安装仍由用户在系统确认框里点「安装」 -->
@@ -18,6 +21,12 @@
         android:roundIcon="@drawable/ic_launcher_round"
         android:supportsRtl="false"
         android:theme="@style/Theme.SevenGridClone">
+
+        <!-- 更新下载前台服务：保活 + 常驻进度通知，进程被杀后 START_STICKY 拉回 -->
+        <service
+            android:name=".util.UpdateDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <activity
             android:name=".ui.MainActivity"

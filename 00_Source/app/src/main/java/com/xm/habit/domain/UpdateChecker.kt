@@ -19,11 +19,16 @@ object UpdateChecker {
      * 从 tag / versionName 解析可比较的版本号。
      *
      * 版本策略：未敲定正式版前统一走 beta，如 `1.15.0 beta 1`。
-     * 排序规则：同版本号的正式版高于其任意 beta。
-     *   v1.15.0-beta1  -> 1150001
-     *   v1.15.0 beta 2 -> 1150002
-     *   v1.15.0        -> 1150099
+     * 排序规则：alpha < 同版本 beta < 同版本正式版。
+     *   v1.22 alpha 2 -> 1220000
+     *   v1.22-beta    -> 1220001
+     *   v1.15.0-beta1 -> 1150001
+     *   v1.15.0       -> 1150099
      * 解析失败返回 -1。
+     *
+     * ⚠️ alpha 必须单独给 0 档：旧实现里 alpha 不含 "beta"，落进了「正式版」分支
+     * 拿到 99，于是 `1.22 alpha 2`(1220099) 比 `1.22 beta`(1220001) 还大——
+     * 装了 alpha 的机器检查更新会一直被告知「已是最新」，永远收不到转 beta 的通知。
      */
     fun parseVersionCode(tag: String): Int {
         val clean = tag.trim().trimStart('v', 'V')
@@ -33,7 +38,9 @@ object UpdateChecker {
         val patch = m.groupValues[3].toIntOrNull() ?: 0
         if (major == 0 && minor == 0 && patch == 0) return -1
 
+        val isAlpha = clean.contains("alpha", ignoreCase = true)
         val isBeta = clean.contains("beta", ignoreCase = true)
+        val isRc = clean.contains("rc", ignoreCase = true)
         val betaNo = if (isBeta) {
             Regex("""beta[\s._-]*(\d+)""", RegexOption.IGNORE_CASE)
                 .find(clean)?.groupValues?.get(1)?.toIntOrNull() ?: 1
@@ -41,7 +48,12 @@ object UpdateChecker {
             -1
         }
         val base = major * 10000 + minor * 100 + patch
-        val suffix = if (betaNo < 0) 99 else betaNo.coerceIn(1, 98)
+        val suffix = when {
+            isAlpha -> 0                    // 自测通道：永远排在 beta 之下
+            betaNo >= 0 -> betaNo.coerceIn(1, 97)
+            isRc -> 98                      // 预发布：仅在正式版之下，留一格给以后
+            else -> 99
+        }
         return base * 100 + suffix
     }
 
@@ -63,6 +75,59 @@ object UpdateChecker {
 
     /** Release 正文里的校验行：SHA-256 + 64 位十六进制。 */
     private val SHA_LINE = Regex("""SHA-256[:\s]*[0-9a-fA-F]{64}""", RegexOption.IGNORE_CASE)
+
+    /**
+     * 弹窗用的公告正文（用户规格）：最上面固定是「用户特殊交代的更新公告」；
+     * 没有特殊交代时直接给更新内容；两种情况都**不显示「相对上一版本改了什么」**
+     * ——那是 GitHub 自动生成的 diff，不是给人看的公告。
+     *
+     * 当前发布约定（release-apk.yml）：正文 = 用户公告 + `---` + 版本对比 + `---` + SHA。
+     * 清洗规则（与实现逐条对应）：
+     *  1. 滤掉 SHA-256 校验行（[displayNotes]）；
+     *  2. 删掉「## 相对 xxx 改了什么」标题到下一个 `---`（或文末）的整段（[stripVersionDiff]）；
+     *  3. 删掉一级标题行 `# xxx`——弹窗自己有「发现新版本」标题，留着是重复；
+     *  4. 删掉裸 `---`：分隔线交给 Markdown 渲染器按内容自己排，残留的只会变成空行；
+     *  5. 连续空行压成一行。
+     *
+     * 注意不能只靠「第一个 `---` 截断」：用户公告自己就可能带 `---`
+     * （v1.21 公告正文里就有一条），那样会把公告后半截切掉。
+     */
+    fun dialogNotes(notes: String): String {
+        // 先剔自动对比段（不能依赖正文里一定有 `---`），再清理标题与分隔线。
+        // 旧实现用 `^##\s*相对\b`：Kotlin 的 \b 只认 ASCII，"相对 "后面不构成
+        // 单词边界，中文场景永远匹配不上（审查 G2），这里改成不带 \b 的行首匹配。
+        val noDiff = stripVersionDiff(displayNotes(notes))
+        return noDiff.lines()
+            .asSequence()
+            .map { it.trimEnd() }
+            .filterNot { it.trim().startsWith("# ") }   // 一级标题：弹窗自己有标题
+            .filterNot { it.trim() == "---" }           // 裸分隔线交给 Markdown 渲染器
+            .joinToString("\n")
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
+    }
+
+    /**
+     * 删掉「## 相对 `xxx` 改了什么」标题到下一个 `---`（或文末）之间的自动对比段。
+     * 逐行状态机，不依赖正则词边界；就算正文没有分隔线也能把整段吃到结尾。
+     */
+    private fun stripVersionDiff(text: String): String {
+        val out = mutableListOf<String>()
+        var skipping = false
+        for (line in text.lines()) {
+            val t = line.trim()
+            if (Regex("""^##\s*相对.*改了什么""").containsMatchIn(t)) {
+                skipping = true
+                continue
+            }
+            if (skipping) {
+                if (t == "---") skipping = false
+                continue
+            }
+            out += line
+        }
+        return out.joinToString("\n")
+    }
 
     /** 极简 JSON 字符串取值（转义引号按普通字符处理，GitHub 返回为标准 JSON）。 */
     private fun stringField(json: String, key: String): String? {

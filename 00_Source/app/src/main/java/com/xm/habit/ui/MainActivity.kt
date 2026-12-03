@@ -177,6 +177,9 @@ fun AppRoot(
     /** 设置二级页（主题/关于等）打开中：二级页是全屏内容，底栏收起，返回设置列表时恢复。 */
     var settingsSubOpen by rememberSaveable { mutableStateOf(false) }
 
+    /** 更新弹窗「立即更新」的一次性引路信号：直达「更新管理」二级页，被设置页消费后立即复位。 */
+    var openUpdateManager by remember { mutableStateOf(false) }
+
     // 自动检查到的新版本：非空时弹预览窗。下载动作全部收拢在「更新管理」里
     // （用户主动选源 + 按源执行），弹窗只负责告知和引路。
     var updatePrompt by rememberSaveable(
@@ -267,35 +270,18 @@ fun AppRoot(
     }
 
     updatePrompt?.let { r ->
-        AlertDialog(
-            onDismissRequest = { prefs.notifiedVersion = r.tagName; updatePrompt = null },
-            title = { Text(stringResource(R.string.update_new_version_title, r.tagName)) },
-            text = {
-                Column {
-                    if (r.notes.isNotBlank()) {
-                        Text(stringResource(R.string.update_notes_title), style = MaterialTheme.typography.titleSmall)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            r.notes.take(500).trim(),
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 10
-                        )
-                    }
-                }
+        UpdatePromptDialog(
+            release = r,
+            onGoManager = {
+                prefs.notifiedVersion = r.tagName
+                updatePrompt = null
+                // 下载源选择与执行都在更新管理面板：直接推到那个二级页，不让用户自己翻
+                openUpdateManager = true
+                tab = "settings"
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    prefs.notifiedVersion = r.tagName
-                    updatePrompt = null
-                    // 下载源选择与执行都在更新管理面板，引路不代劳
-                    tab = "settings"
-                }) { Text(stringResource(R.string.update_go_manager)) }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    prefs.notifiedVersion = r.tagName
-                    updatePrompt = null
-                }) { Text(stringResource(R.string.update_later)) }
+            onDismiss = {
+                prefs.notifiedVersion = r.tagName
+                updatePrompt = null
             }
         )
     }
@@ -313,7 +299,9 @@ fun AppRoot(
             AnimatedContent(
                 targetState = tab,
                 transitionSpec = {
-                    if (motion.reduced) {
+                    // 整屏滑动时关掉尺寸过渡：否则每帧都要测量两个全屏页，
+                    // 叠加周视图 N 个格子重排 = 切页掉帧
+                    val spec = if (motion.reduced) {
                         // 系统「移除动画」：只淡入淡出，零位移
                         fadeIn(animationSpec = tween(AppAnim.REDUCED)) togetherWith
                             fadeOut(animationSpec = tween(AppAnim.REDUCED))
@@ -321,6 +309,7 @@ fun AppRoot(
                         AppAnim.enterHorizontal(width, forward) togetherWith
                             AppAnim.exitHorizontal(width, forward)
                     }
+                    spec using null
                 },
                 label = "tabTransition"
             ) { currentTab ->
@@ -331,7 +320,9 @@ fun AppRoot(
                         repo,
                         onEditHabit = { id -> editorId = id ?: "new"; editorOpen = true },
                         onOpenNotes = { notesOpen = true },
-                        onSubPageChange = { settingsSubOpen = it }
+                        onSubPageChange = { settingsSubOpen = it },
+                        openUpdate = openUpdateManager,
+                        onConsumeOpenUpdate = { openUpdateManager = false }
                     )
                     else -> HomeScreen(
                         repo,
@@ -394,31 +385,32 @@ private fun XMBottomBar(current: String, onSelect: (String) -> Unit) {
     )
     val index = items.indexOfFirst { it.key == current }.coerceAtLeast(0)
     var draggingTab by remember { mutableStateOf(false) }
-    val barHeight = 72.dp
+    // 瘦身后 56dp：仍高于 48dp 触控下限，但不再吃掉两行内容
+    val barHeight = 56.dp
     val inset = Space.x1
     val slot = Size.x2 + Space.x1   // 36dp：指示器和图标共用的槽位
-    val slotTop = Space.x2 + 2.dp   // 10dp：槽位相对栏顶的偏移，两边必须一致
+    val slotTop = Space.x1          // 4dp：槽位相对栏顶的偏移，两边必须一致
 
     Box(
         Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = Space.x4, vertical = Space.x2)
+            .padding(horizontal = Space.x4, vertical = Space.x1)
     ) {
         BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
                 .height(barHeight)
-                .shadow(12.dp, RoundedCornerShape(Radius.pill), clip = false)
+                .shadow(8.dp, RoundedCornerShape(Radius.pill), clip = false)
                 .clip(RoundedCornerShape(Radius.pill))
                 .background(MaterialTheme.colorScheme.surface)
         ) {
             val itemWidth = (maxWidth - inset * 2) / items.size
 
-            // 滑动 TAB 指示器：3dp 高、2dp 圆角细条，位置与宽度同时动画。
+            // 滑动 TAB 指示器：2dp 高、16dp 宽的细条，比原先 3dp×28dp 收敛一档。
             // spring(0.85, 400) ≈ 280ms 吸附；拖动时走 snap 完全跟手，松手才启用弹簧。
             val motion = LocalMotion.current
-            val indicatorWidth = slot - Space.x2          // 宽度跟随文字槽位
+            val indicatorWidth = 16.dp
             val indicatorX by animateDpAsState(
                 targetValue = inset + itemWidth * index + (itemWidth - indicatorWidth) / 2,
                 animationSpec = if (motion.reduced || draggingTab)
@@ -429,9 +421,9 @@ private fun XMBottomBar(current: String, onSelect: (String) -> Unit) {
 
             Box(
                 Modifier
-                    .offset(x = indicatorX, y = barHeight - Space.x3)
-                    .size(width = indicatorWidth, height = 3.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .offset(x = indicatorX, y = barHeight - Space.x2)
+                    .size(width = indicatorWidth, height = 2.dp)
+                    .clip(RoundedCornerShape(1.dp))
                     .background(MaterialTheme.colorScheme.primary)
             )
 
@@ -454,7 +446,7 @@ private fun XMBottomBar(current: String, onSelect: (String) -> Unit) {
                         label = "navLabelColor"
                     )
                     val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1f else 0.86f,
+                        targetValue = if (selected) 1f else 0.92f,
                         animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium),
                         label = "navIconScale"
                     )
@@ -463,9 +455,10 @@ private fun XMBottomBar(current: String, onSelect: (String) -> Unit) {
                     Column(
                         Modifier
                             .weight(1f)
-                            .fillMaxHeight()          // 72dp 栏高 > 48dp 触控下限
+                            .fillMaxHeight()          // 56dp 栏高仍 > 48dp 触控下限
                             .clip(RoundedCornerShape(Radius.pill))
-                            .pressScale(interactionSource = navInteraction)
+                            // 底栏不再套 pressScale：整条缩放 + 大 ripple 在窄栏上显得臃肿，
+                            // 保留 ripple 作即时反馈即可
                             .clickable(
                                 interactionSource = navInteraction,
                                 indication = androidx.compose.material3.ripple()
@@ -479,7 +472,7 @@ private fun XMBottomBar(current: String, onSelect: (String) -> Unit) {
                                 imageVector = item.icon,
                                 contentDescription = null,
                                 tint = iconTint,
-                                modifier = Modifier.size(Size.x1).scale(iconScale)
+                                modifier = Modifier.size(20.dp).scale(iconScale)
                             )
                         }
                         Spacer(Modifier.height(2.dp))

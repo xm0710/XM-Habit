@@ -82,13 +82,13 @@ object AppAnim {
     val fastOutSlowIn = FastOutSlowInEasing
 
     // ---- 转场 ----
-    /** 位移量：屏宽 1/4（用比例闭包，在调用点按实际宽度算）。 */
+    /** 位移量：整屏宽（用户拍板「保持方向改整屏滑动」），方向语义不变。 */
     fun enterHorizontal(width: Int, forward: Boolean): EnterTransition =
-        slideInHorizontally(initialOffsetX = { if (forward) width / 4 else -width / 4 }) +
+        slideInHorizontally(initialOffsetX = { if (forward) width else -width }) +
             fadeIn(animationSpec = tween(PAGE, easing = fastOutSlowIn))
 
     fun exitHorizontal(width: Int, forward: Boolean): ExitTransition =
-        slideOutHorizontally(targetOffsetX = { if (forward) -width / 4 else width / 4 }) +
+        slideOutHorizontally(targetOffsetX = { if (forward) -width else width }) +
             fadeOut(animationSpec = tween(PAGE, easing = fastOutSlowIn))
 
     fun enterVerticalUp(): EnterTransition =

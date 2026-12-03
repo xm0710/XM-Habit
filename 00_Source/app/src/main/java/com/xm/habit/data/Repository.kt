@@ -123,10 +123,22 @@ class Repository internal constructor(context: Context) {
         changed()
     }
 
+    /**
+     * 按传入顺序重写 sort_order（长按拖动排序落库）。
+     *
+     * 包一个事务：这样只 fsync 一次，而不是 N 次。拖动排序是从手势回调里同步
+     * 调进来的（主线程），N 条独立 update 会让松手那一下明显一顿。
+     */
     fun reorderHabits(ids: List<String>) {
-        ids.forEachIndexed { index, id ->
-            val values = ContentValues().apply { put("sort_order", index) }
-            db.update("habits", values, "id=?", arrayOf(id))
+        db.beginTransaction()
+        try {
+            ids.forEachIndexed { index, id ->
+                val values = ContentValues().apply { put("sort_order", index) }
+                db.update("habits", values, "id=?", arrayOf(id))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
         changed()
     }

@@ -29,6 +29,34 @@ class UpdateTest {
     }
 
     @Test
+    fun `alpha sorts below beta so self-test builds can upgrade`() {
+        // 回归守卫：alpha 不含 "beta"，旧实现会掉进「正式版」分支拿 99，
+        // 于是 1.22 alpha 2 (1220099) 比 1.22 beta (1220001) 还大，
+        // 装了 alpha 的机器检查更新永远显示「已是最新」，收不到转 beta 的通知。
+        assertEquals(1220000, UpdateChecker.parseVersionCode("1.22 alpha 2"))
+        assertEquals(1220000, UpdateChecker.parseVersionCode("1.22 alpha"))
+        assertEquals(1220001, UpdateChecker.parseVersionCode("1.22 beta"))
+        assertEquals(1220099, UpdateChecker.parseVersionCode("1.22"))
+        assertTrue(
+            "同版本 beta 必须大于 alpha",
+            UpdateChecker.parseVersionCode("1.22 beta") >
+                UpdateChecker.parseVersionCode("1.22 alpha 2")
+        )
+        assertTrue(
+            "同版本正式版必须大于 beta",
+            UpdateChecker.parseVersionCode("1.22") >
+                UpdateChecker.parseVersionCode("1.22 beta")
+        )
+        // 跨版本仍然按 x.y.z 主序比较，通道只决定同版本内的先后
+        assertTrue(
+            UpdateChecker.parseVersionCode("1.23 alpha") >
+                UpdateChecker.parseVersionCode("1.22 beta")
+        )
+        // rc 留给正式版前最后一档
+        assertEquals(1220098, UpdateChecker.parseVersionCode("1.22 rc 1"))
+    }
+
+    @Test
     fun `display notes strips sha line for announcement`() {
         // 更新公告按 Release 正文展示，但校验用的 SHA-256 行不该露给用户
         val notes = "相对上一版本改了什么\n\n- 修复小部件\n- 重写检查更新\n\nSHA-256: " +

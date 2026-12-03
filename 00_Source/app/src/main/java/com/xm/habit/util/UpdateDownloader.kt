@@ -263,6 +263,9 @@ object UpdateDownloader {
             // 在 launch 之前就置位：scope.launch 是异步调度的，
             // 若等协程体里再置位，快速双击会两次都读到 Idle。
             _state.value = DownloadState.Progress(0, 0, 0)
+            // 前台服务保活：下载期间进程升到前台优先级，OEM 不易杀；
+            // 服务内订阅 StateFlow 映射常驻进度通知，结束/失败时自行 stopSelf。
+            UpdateDownloadService.start(appContext)
             activeJob = scope.launch {
                 try {
                     toast(appContext, com.xm.habit.R.string.update_toast_started)
@@ -358,9 +361,15 @@ object UpdateDownloader {
     }
 
     /**
-     * 下载完成（或本地包复用）后的收尾：持久化待安装状态、Toast、后台兜底通知。
+     * 下载完成（或本地包复用）后的收尾：持久化待安装状态 → 自动拉起系统安装器。
      * 包在 NonCancellable 里：Ready 之后被取消的话，提示全被跳过，
      * 用户看到的就是"下完了却什么都没发生"。
+     *
+     * 自动安装（用户规格）：校验通过后不等用户回面板点按钮，直接调 [install]。
+     * 时机选在这里是因为前台服务还活着——Android 10+ 禁止纯后台进程 startActivity，
+     * 但前台服务的进程享有豁免，能合法拉起系统包安装器。服务会在状态离开
+     * Progress 后自行退出，所以这一步必须赶在退出前（本函数处于 Ready 置位当刻）。
+     * 安装器被 OEM 拦截/无授权时，install() 内部跳系统授权页；仍失败则发通知兜底。
      */
     private suspend fun markReady(
         appContext: Context, out: File, release: UpdateChecker.Release, toastRes: Int
@@ -375,8 +384,12 @@ object UpdateDownloader {
                 _state.value = DownloadState.Ready(out, release.tagName)
             }
             toast(appContext, toastRes)
-            // 后台下载完成 Toast 看不见：发通知兜底（点击回 App，安装入口在更新管理）
-            if (!appInForeground) notifyReady(appContext, release.tagName)
+            // 自动拉起安装：前台服务存活窗口内启动系统包安装器。
+            // 必须等真实结果——旧写法 install() 内部再 launch 协程、同步 return true，
+            // 后台失败时兜底通知永远走不到（审查 S1）。
+            val launched = launchInstaller(appContext, out)
+            // 拉不起来（OEM 拦截 / 无未知来源授权 / 进程已被判定后台）：通知兜底引回面板
+            if (!launched && !appInForeground) notifyReady(appContext, release.tagName)
         }
     }
 
@@ -602,63 +615,95 @@ object UpdateDownloader {
     fun install(context: Context, file: File): Boolean {
         val appContext = context.applicationContext
         if (!file.exists()) {
-            runCatching {
-                Toast.makeText(appContext, appContext.getString(com.xm.habit.R.string.update_invalid), Toast.LENGTH_SHORT).show()
-            }
+            // install() 保持同步返回（调用方是点击回调）；失败置态走协程
+            scope.launch { notifyInvalid(appContext) }
             return false
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+        if (needsUnknownSourcesGrant(appContext)) {
+            // 无「未知来源」授权：跳系统授权页。这也算一次成功的「拉起」——
+            // 用户授权回来后仍需再点一次安装（系统限制，不能代用户授权）。
+            return requestUnknownSources(appContext)
+        }
+        // UI 主动点「立即安装」：异步执行，不阻塞调用方
+        scope.launch(Dispatchers.IO) { launchInstaller(appContext, file) }
+        return true
+    }
+
+    /** 是否缺「安装未知应用」授权（Android 8.0+ 才有这个概念）。 */
+    private fun needsUnknownSourcesGrant(appContext: Context): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !appContext.packageManager.canRequestPackageInstalls()
-        ) {
-            val intent = Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:${appContext.packageName}")
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { appContext.startActivity(intent) }
+
+    /** 跳系统「安装未知应用」授权页，返回是否成功拉起。 */
+    private fun requestUnknownSources(appContext: Context): Boolean {
+        val intent = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${appContext.packageName}")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching { appContext.startActivity(intent); true }.getOrDefault(false)
+    }
+
+    /**
+     * 真正拉起系统安装器（可等待结果）：复制到缓存 → FileProvider → ACTION_VIEW。
+     *
+     * 必须返回真实结果，不能像旧实现那样「发个协程就 return true」——
+     * 下载完成自动安装时，调用方要靠这个结果决定是否补一条后台通知兜底。
+     *
+     * 挂起运行在 IO（复制文件），只在主线程做 startActivity。
+     */
+    private suspend fun launchInstaller(appContext: Context, file: File): Boolean {
+        if (!file.exists()) {
+            notifyInvalid(appContext)
             return false
         }
-        scope.launch(Dispatchers.IO) {
-            // 复制到缓存目录（用户规格）：安装器读缓存里的临时副本，
-            // 私有目录里的原件保留，安装失败/取消都不破坏待安装状态
-            val dst = File(File(appContext.cacheDir, "install").apply { mkdirs() }, "update.apk")
-            val copied = runCatching {
+        if (needsUnknownSourcesGrant(appContext)) return requestUnknownSources(appContext)
+
+        // 复制到缓存目录（用户规格）：安装器读缓存里的临时副本，
+        // 私有目录里的原件保留，安装失败/取消都不破坏待安装状态
+        val dst = File(File(appContext.cacheDir, "install").apply { mkdirs() }, "update.apk")
+        val copied = withContext(Dispatchers.IO) {
+            runCatching {
                 file.inputStream().use { input -> dst.outputStream().use { input.copyTo(it) } }
                 dst.length() > 0
             }.getOrDefault(false)
-            if (!copied) {
-                fail(appContext, appContext.getString(com.xm.habit.R.string.update_invalid))
-                return@launch
-            }
-            withContext(Dispatchers.Main) {
-                val uri = FileProvider.getUriForFile(
-                    appContext, "${appContext.packageName}.fileprovider", dst
-                )
-                val intent = Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(uri, "application/vnd.android.package-archive")
-                    .addFlags(
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                            Intent.FLAG_ACTIVITY_NEW_TASK
-                    )
-                // 个别 ROM 只认老的安装 action，失败时退一步重试
-                val launched = runCatching { appContext.startActivity(intent); true }
-                    .getOrElse {
-                        runCatching {
-                            appContext.startActivity(
-                                Intent(Intent.ACTION_INSTALL_PACKAGE)
-                                    .setDataAndType(uri, "application/vnd.android.package-archive")
-                                    .addFlags(
-                                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                                            Intent.FLAG_ACTIVITY_NEW_TASK
-                                    )
-                            )
-                            true
-                        }.getOrDefault(false)
-                    }
-                if (!launched) {
-                    fail(appContext, appContext.getString(com.xm.habit.R.string.update_invalid))
-                }
-            }
         }
-        return true
+        if (!copied) {
+            notifyInvalid(appContext)
+            return false
+        }
+
+        return withContext(Dispatchers.Main) {
+            val uri = FileProvider.getUriForFile(
+                appContext, "${appContext.packageName}.fileprovider", dst
+            )
+            val intent = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_ACTIVITY_NEW_TASK
+                )
+            // 个别 ROM 只认老的安装 action，失败时退一步重试
+            val launched = runCatching { appContext.startActivity(intent); true }
+                .getOrElse {
+                    runCatching {
+                        appContext.startActivity(
+                            Intent(Intent.ACTION_INSTALL_PACKAGE)
+                                .setDataAndType(uri, "application/vnd.android.package-archive")
+                                .addFlags(
+                                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                        Intent.FLAG_ACTIVITY_NEW_TASK
+                                )
+                        )
+                        true
+                    }.getOrDefault(false)
+                }
+            if (!launched) notifyInvalid(appContext)
+            launched
+        }
+    }
+
+    /** 包失效提示：Toast 在后台看不见，但仍保留给前台场景。 */
+    private suspend fun notifyInvalid(appContext: Context) {
+        fail(appContext, appContext.getString(com.xm.habit.R.string.update_invalid))
     }
 }

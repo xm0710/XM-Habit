@@ -67,8 +67,9 @@ class InAppUpdateAndWidgetStyleTest {
         assertTrue("记录已提醒版本防重复弹窗", prefs.contains("notifiedVersion"))
         val main = src("ui/MainActivity.kt")
         assertTrue("启动时后台检查", main.contains("prefs.autoCheckUpdate"))
-        assertTrue("弹窗带忽略按钮", main.contains("update_later"))
-        assertTrue("弹窗带更新说明预览", main.contains("update_new_version_title"))
+        val dialog = src("ui/UpdatePromptDialog.kt")
+        assertTrue("弹窗带关闭按钮", dialog.contains("update_later"))
+        assertTrue("弹窗带更新说明预览", dialog.contains("UpdateChecker.dialogNotes"))
         // 自动检查节流：不能每次冷启动都查，一天到晚弹提醒/跳安装授权（用户 2026-12-02 反馈）
         assertTrue("自动检查节流时间戳", prefs.contains("lastAutoUpdateCheckAt"))
         assertTrue("MainActivity 读节流时间戳", main.contains("prefs.lastAutoUpdateCheckAt"))
@@ -109,10 +110,10 @@ class InAppUpdateAndWidgetStyleTest {
         assertTrue("失败后有选包安装", panel.contains("update_pick_apk"))
         assertTrue("SAF 文件选择器", panel.contains("ActivityResultContracts.OpenDocument"))
         assertTrue("源三选一", panel.contains("update_src_github") && panel.contains("update_src_mirror") && panel.contains("update_src_browser"))
-        val main = src("ui/MainActivity.kt")
-        assertTrue("弹窗只引路不代劳", main.contains("update_go_manager"))
-        assertFalse("弹窗不再代为下载", main.contains("UpdateDownloader.download"))
-        assertFalse("不再有 App 自己的权限解释弹窗", main.contains("update_perm_title"))
+        val dialog = src("ui/UpdatePromptDialog.kt")
+        assertTrue("弹窗只引路不代劳", dialog.contains("onGoManager"))
+        assertFalse("弹窗不再代为下载", dialog.contains("UpdateDownloader.download"))
+        assertFalse("不再有 App 自己的权限解释弹窗", dialog.contains("update_perm_title"))
         val strings = res("values/strings.xml")
         listOf(
             "update_toast_started", "update_toast_failed", "update_toast_ready", "update_toast_browser",
@@ -297,5 +298,119 @@ class InAppUpdateAndWidgetStyleTest {
         assertTrue("时钟组件行间插空隙", clock.contains("rowGap"))
         val kit = src("widget/WidgetKit.kt")
         assertTrue("字号缩放经运行时字号应用", kit.contains("setTextViewTextSize"))
+    }
+
+    @Test
+    fun `alpha2 background download keeps alive and auto installs`() {
+        val dl = src("util/UpdateDownloader.kt")
+        assertTrue("下载启动前台服务保活", dl.contains("UpdateDownloadService.start(appContext)"))
+        assertTrue("下载完成自动拉起安装", dl.contains("val launched = launchInstaller(appContext, out)"))
+        assertTrue("拉不起时通知兜底", dl.contains("if (!launched && !appInForeground)"))
+        val svc = src("util/UpdateDownloadService.kt")
+        assertTrue("服务常驻前台", svc.contains("startForeground(NOTIFY_ID"))
+        assertTrue("START_STICKY 拉回", svc.contains("return START_STICKY"))
+        assertTrue("进度映射到通知", svc.contains("nm.notify(NOTIFY_ID, buildNotification(state))"))
+        val manifest = File(moduleRoot, "src/main/AndroidManifest.xml").readText()
+        assertTrue("声明前台服务权限", manifest.contains("android.permission.FOREGROUND_SERVICE"))
+        assertTrue("声明 dataSync 类型", manifest.contains("android:foregroundServiceType=\"dataSync\""))
+    }
+
+    @Test
+    fun `update dialog shows announcement first and can be dismissed`() {
+        val checker = src("domain/UpdateChecker.kt")
+        assertTrue("弹窗公告提取", checker.contains("fun dialogNotes"))
+        assertTrue("版本对比被剔除", checker.contains("fun stripVersionDiff"))
+        val dialog = src("ui/UpdatePromptDialog.kt")
+        assertTrue("顶部 info 图标", dialog.contains("Icons.Filled.Info"))
+        assertTrue("版本徽标", dialog.contains("release.tagName"))
+        assertTrue("可关闭（点外部）", dialog.contains("onDismissRequest = onDismiss"))
+        assertTrue("稍后再说关闭", dialog.contains("R.string.update_later"))
+        assertTrue("立即更新跳更新管理", dialog.contains("onGoManager"))
+        // 「跳更新管理」必须真的落到二级页，只切 tab 等于让用户自己去翻
+        val main = src("ui/MainActivity.kt")
+        assertTrue("引路信号置位", main.contains("openUpdateManager = true"))
+        assertTrue("消费后复位，不会反复强推", main.contains("onConsumeOpenUpdate = { openUpdateManager = false }"))
+        val settings = src("ui/SettingsScreen.kt")
+        assertTrue("直达更新管理二级页", settings.contains("sub = SUB_UPDATE"))
+        assertTrue("正文高度按屏高自适应", dialog.contains("heightIn(max = notesMaxH)"))
+        // 用户特殊交代的公告置顶：head 段就是公告/本版说明，
+        // 自动 diff 段被剔除，不能把「相对上一版本改了什么」展示给用户
+        val shown = com.xm.habit.domain.UpdateChecker.dialogNotes(
+            "# XM-Habit 更新公告\n## 🎉 终于成型\n今天开始坚持。\n---\n" +
+                "## 相对 `v1.20` 改了什么\n- 自动生成的提交\n---\nAPK SHA-256: ${"a".repeat(64)}"
+        )
+        assertTrue("公告置顶", shown.startsWith("## 🎉 终于成型"))
+        assertTrue("保留公告正文", shown.contains("今天开始坚持"))
+        assertFalse("不显示版本对比", shown.contains("相对") || shown.contains("自动生成的提交"))
+        assertFalse("不显示 SHA", shown.contains("SHA-256"))
+    }
+
+    @Test
+    fun `alpha2 bottom bar slim and full screen slide keeps direction`() {
+        val main = src("ui/MainActivity.kt")
+        assertTrue("底栏瘦身到 56dp", main.contains("val barHeight = 56.dp"))
+        assertTrue("底栏不再按压缩放", !main.substringAfter("private fun XMBottomBar").contains(".pressScale("))
+        assertTrue("指示器细化到 2dp", main.contains(".size(width = indicatorWidth, height = 2.dp)"))
+        assertTrue("整屏转场关尺寸过渡", main.contains("spec using null"))
+        val anim = src("ui/Anim.kt")
+        assertTrue("前进从右整屏进入", anim.contains("if (forward) width else -width"))
+        assertTrue("后退从左整屏进入", anim.contains("if (forward) -width else width"))
+        val home = src("ui/HomeScreen.kt")
+        assertTrue("周视图格子不再逐行查库", home.contains("doneDaysByHabit[habit.id] ?: 0"))
+        assertFalse("旧 weekDaysDone(repo,...) 已移除", home.contains("weekDaysDone(repo, habit"))
+    }
+
+    @Test
+    fun `alpha2 announcement renders as markdown`() {
+        val md = src("ui/MarkdownText.kt")
+        assertTrue("块级解析是纯函数", md.contains("fun parseMarkdown(markdown: String): List<MdBlock>"))
+        assertTrue("行内样式解析", md.contains("fun inlineMarkdown(text: String): AnnotatedString"))
+        assertTrue("有分隔线块", md.contains("data object Divider"))
+
+        // 纯逻辑部分真的跑一遍，避免只做字符串断言
+        val blocks = com.xm.habit.ui.parseMarkdown(
+            "# 更新公告\n## 🎉 成型\n- 第一条\n  1. 缩进编号\n> 引用一句\n---\n**粗体**结尾"
+        )
+        assertEquals("七个块", 7, blocks.size)
+        assertTrue("一级标题", blocks[0] is com.xm.habit.ui.MdBlock.Heading)
+        assertEquals("标题层级", 1, (blocks[0] as com.xm.habit.ui.MdBlock.Heading).level)
+        assertTrue("二级标题", blocks[1] is com.xm.habit.ui.MdBlock.Heading)
+        assertEquals("二级层级", 2, (blocks[1] as com.xm.habit.ui.MdBlock.Heading).level)
+        assertTrue("无序列表", blocks[2] is com.xm.habit.ui.MdBlock.Bullet)
+        assertTrue("有序列表", blocks[3] is com.xm.habit.ui.MdBlock.Ordered)
+        assertEquals("有序编号保留", "1.", (blocks[3] as com.xm.habit.ui.MdBlock.Ordered).marker)
+        assertTrue("引用", blocks[4] is com.xm.habit.ui.MdBlock.Quote)
+        assertTrue("分隔线", blocks[5] is com.xm.habit.ui.MdBlock.Divider)
+        assertTrue("正文段落", blocks[6] is com.xm.habit.ui.MdBlock.Paragraph)
+
+        val dialog = src("ui/UpdatePromptDialog.kt")
+        assertTrue("弹窗公告走 Markdown", dialog.contains("MarkdownText("))
+        val settings = src("ui/SettingsScreen.kt")
+        assertTrue("更新面板公告走 Markdown", settings.contains("MarkdownText(announcementBody)"))
+    }
+
+    @Test
+    fun `alpha2 long press habit reorders and persists`() {
+        val home = src("ui/HomeScreen.kt")
+        assertTrue("长按后识别拖动", home.contains("detectDragGesturesAfterLongPress"))
+        assertTrue("行高实测，不写死", home.contains("drag.rowHeight = it.size.height.toFloat()"))
+        assertTrue("换位阈值按半行判断", home.contains("(drag.accum / h).roundToInt()"))
+        assertTrue("松手写回顺序", home.contains("repo.reorderHabits(ids)"))
+        assertTrue("写库前补齐缺席成员", home.contains("(drag.rows + drag.allIds).distinct()"))
+        assertTrue("取消则回滚", home.contains("drag.rows = drag.startRows"))
+        assertTrue("换位用 key 保住手势", home.contains("key(habit.id)"))
+        assertTrue("抓住态有高亮", home.contains("if (dragging) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)"))
+        assertTrue("读屏可上移下移", home.contains("CustomAccessibilityAction"))
+        assertTrue("读屏文案带习惯名", home.contains("val nameDesc = \"\${habit.name}，\$editDesc\""))
+
+        val strings = res("values/strings.xml")
+        assertTrue("排序提示文案", strings.contains("name=\"habit_reorder_hint\""))
+        assertTrue("上移文案", strings.contains("name=\"habit_move_up\""))
+        assertTrue("下移文案", strings.contains("name=\"habit_move_down\""))
+
+        val repo = src("data/Repository.kt")
+        assertTrue("列表按 sort_order 排", repo.contains("\"sort_order, created_at\""))
+        assertTrue("排序逐条落库", repo.contains("put(\"sort_order\", index)"))
+        assertTrue("排序后通知刷新", repo.contains("fun reorderHabits(ids: List<String>)"))
     }
 }

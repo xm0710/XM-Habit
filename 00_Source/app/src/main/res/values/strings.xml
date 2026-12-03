@@ -211,7 +211,8 @@
     <string name="auto_check_update_desc">启动时自动检查新版本，发现更新会弹窗提醒，可随时关闭。</string>
     <string name="update_notes_title">更新内容</string>
     <string name="update_install_now">立即更新</string>
-    <string name="update_later">忽略</string>
+    <string name="update_later">稍后再说</string>
+    <string name="update_dialog_title">发现新版本</string>
     <string name="update_new_version_title">发现新版本 %1$s</string>
     <string name="update_downloading">正在下载 %1$d%%</string>
     <string name="update_download_prepare">正在连接…</string>
@@ -219,7 +220,7 @@
     <string name="update_already_latest">已是最新版本</string>
     <string name="update_toast_started">已开始下载 App 更新包</string>
     <string name="update_toast_failed">下载失败，请检查网络或下载源</string>
-    <string name="update_toast_ready">更新包已就绪</string>
+    <string name="update_toast_ready">更新包下载完成，正在安装</string>
     <string name="update_toast_browser">已跳转浏览器下载</string>
     <string name="update_failed_bad_url">下载地址无效，请重新检查更新</string>
     <string name="update_invalid">安装包已失效，请重新下载</string>
@@ -254,6 +255,10 @@
     <string name="app_name_label">应用名称</string>
     <string name="app_name_hint">选择桌面图标下方显示的名称。切换时桌面图标会短暂消失再出现，属正常现象。</string>
     <string name="edit_habit_desc">编辑习惯</string>
+    <!-- 长按排序（v1.22 alpha 2）：拖动是主路径，两个无障碍动作是 TalkBack 的替代入口 -->
+    <string name="habit_reorder_hint">长按习惯名可拖动排序</string>
+    <string name="habit_move_up">上移</string>
+    <string name="habit_move_down">下移</string>
     <string name="update_repo_locked">更新源（已锁定）</string>
     <string name="update_repo_locked_hint">版本由应用内置的发布仓库提供，无需手动填写。</string>
 
@@ -311,6 +316,8 @@
     <string name="update_downloading_state">应用下载中 %1$d%%</string>
     <string name="update_cancel">取消下载</string>
     <string name="update_notify_channel">更新提醒</string>
+    <string name="update_notify_download_title">正在下载应用更新</string>
+    <string name="update_installing_state">下载完成，正在拉起安装</string>
     <string name="update_notify_title">更新包下载完成</string>
     <string name="update_notify_text">点击进入并安装 %s</string>
     <string name="update_pick_apk">从下载目录选安装包</string>
