@@ -40,7 +40,7 @@ jobs:
           echo "file=$FILE" >> "$GITHUB_OUTPUT"
           echo "✅ 找到 $FILE（$(du -h "$FILE" | cut -f1)）"
 
-      - name: 生成发布说明（置顶版本对比）
+      - name: 生成发布说明（公告置顶）
         id: notes
         env:
           TAG: ${{ github.ref_name }}
@@ -52,7 +52,20 @@ jobs:
           PREV="$(git tag --sort=-v:refname | grep -vx "$TAG" | head -1 || true)"
 
           {
-            # ── 第一段：与上一版相比改了什么，永远放最上面 ──
+            # ── 第一段：本版完整说明（用户给的更新公告）置顶，一级标题原样保留 ──
+            # TAG 本身已带 v 前缀（v1.16.0-beta11），changes.md 文件名也是 v1.16.0-beta11-changes.md。
+            # 千万别写成 v${TAG}，那会拼出 vv1.16.0-beta11。
+            CHANGES="02_Output/${TAG}-changes.md"
+            if [ -f "$CHANGES" ]; then
+              cat "$CHANGES"
+            else
+              echo "_本版没有独立的改动说明文件。_"
+            fi
+            echo
+            echo "---"
+            echo
+
+            # ── 第二段：与上一版相比改了什么，放在公告之后 ──
             if [ -n "$PREV" ]; then
               echo "## 相对 \`$PREV\` 改了什么"
               echo
@@ -60,25 +73,9 @@ jobs:
               git log --no-merges --pretty=format:'- %s' "$PREV..$TAG" \
                 | grep -v '改动说明' || true
               echo
-              echo
-              echo "---"
-              echo
             else
               echo "## 首个版本"
               echo
-              echo "---"
-              echo
-            fi
-
-            # ── 第二段：本版完整说明，来自 02_Output/v<tag>-changes.md ──
-            # TAG 本身已带 v 前缀（v1.16.0-beta11），changes.md 文件名也是 v1.16.0-beta11-changes.md。
-            # 千万别写成 v${TAG}，那会拼出 vv1.16.0-beta11。
-            CHANGES="02_Output/${TAG}-changes.md"
-            if [ -f "$CHANGES" ]; then
-              # 去掉文件里的一级标题（Release 标题已经显示了版本号）
-              sed '1{/^# /d;}' "$CHANGES"
-            else
-              echo "_本版没有独立的改动说明文件。_"
             fi
           } > "$NOTES"
 
