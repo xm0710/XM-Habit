@@ -15,7 +15,7 @@
   ⚠️ 表头在极小尺寸下会被代码隐藏（见 WeekWidgetProvider.build 的 MIN_WITH_HEADER_DP）。
   组件被压到 2 格时，顶栏 26 + 表头 15 + 内边距 20 就要吃掉 61dp，表头留着会把
   列表挤成空白，还不如收起来让习惯至少露一行。
-  ⚠️ 日期范围与星期表头字体刻意压到 10sp / 9sp、表头行高 14dp，
+  ⚠️ 日期范围与星期表头字体刻意压到 10sp / 10sp、表头行高 14dp，
   省下的垂直空间全部让给下面的习惯列表（用户要求「留位置」）。
 
   ⚠️ 7 个格子和 7 个表头标签都写死在 XML 里。RemoteViews.addView 会重建子视图的
@@ -135,6 +135,16 @@
                 android:scaleType="fitXY"
                 android:src="@drawable/widget_dot_outline" />
 
+            <!-- 幽灵：紧跟在 7 个进度点右边（用户指定位置），像追着点跑。
+                 12dp 是顶栏 24dp 内既看得清眼睛、又不抢点位焦点的折中尺寸。 -->
+            <ImageView
+                android:id="@+id/ghost"
+                android:layout_width="12dp"
+                android:layout_height="12dp"
+                android:layout_marginEnd="4dp"
+                android:contentDescription="@null"
+                android:src="@drawable/widget_pacman" />
+
             <TextView
                 android:id="@+id/title"
                 android:layout_width="wrap_content"
@@ -158,7 +168,9 @@
         <!-- 星期表头：与下面格子行完全同构（同样 weight、同样 marginEnd），保证零错位。
              整行 translationY 上移 1.5dp（用户要求「周一到周日往上抬，给下面留空间」）：
              用位移而不是缩行高，行高 14dp 不动，格子对齐不会被破坏，
-             视觉上表头与格子之间多出 1.5dp 空隙。 -->
+             视觉上表头与格子之间多出 1.5dp 空隙。
+             字号 9sp → 10sp（v1.23 alpha 2）：窄屏上 7 列等分后 9sp 显得太小、
+             挤在一起不好看，抬到 10sp；14dp 行高仍装得下（10sp 正文高约 11.6dp）。 -->
         <LinearLayout
             android:id="@+id/head_row"
             android:layout_width="match_parent"
@@ -167,33 +179,17 @@
             android:paddingBottom="0dp"
             android:translationY="-1.5dp">
 
-            <!-- 第一格：周一文字 + 左侧吃豆人（叠放，不占额外宽度，
-                 外层 weight=1 不变，所以 7 列均分与下方格子严格对齐） -->
-            <FrameLayout
+            <TextView
+                android:id="@+id/h1"
                 android:layout_width="0dp"
                 android:layout_height="14dp"
                 android:layout_marginEnd="3dp"
-                android:layout_weight="1">
-
-                <TextView
-                    android:id="@+id/h1"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:gravity="center"
-                    android:fontFamily="sans-serif-medium"
-                    android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:textSize="9sp" />
-
-                <ImageView
-                    android:id="@+id/head_pacman"
-                    android:layout_width="8dp"
-                    android:layout_height="8dp"
-                    android:layout_gravity="start|center_vertical"
-                    android:layout_marginStart="1dp"
-                    android:contentDescription="@null"
-                    android:src="@drawable/widget_pacman" />
-            </FrameLayout>
+                android:layout_weight="1"
+                android:gravity="center"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textSize="10sp" />
 
             <TextView
                 android:id="@+id/h2"
@@ -205,7 +201,7 @@
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:textSize="9sp" />
+                android:textSize="10sp" />
 
             <TextView
                 android:id="@+id/h3"
@@ -217,7 +213,7 @@
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:textSize="9sp" />
+                android:textSize="10sp" />
 
             <TextView
                 android:id="@+id/h4"
@@ -229,7 +225,7 @@
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:textSize="9sp" />
+                android:textSize="10sp" />
 
             <TextView
                 android:id="@+id/h5"
@@ -241,7 +237,7 @@
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:textSize="9sp" />
+                android:textSize="10sp" />
 
             <TextView
                 android:id="@+id/h6"
@@ -253,7 +249,7 @@
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:textSize="9sp" />
+                android:textSize="10sp" />
 
             <TextView
                 android:id="@+id/h7"
@@ -265,7 +261,7 @@
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:textSize="9sp" />
+                android:textSize="10sp" />
         </LinearLayout>
 
         <!--

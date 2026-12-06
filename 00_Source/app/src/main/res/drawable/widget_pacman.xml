@@ -1,23 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  周组件表头左侧的吃豆人（用户要求：黄色，放在星期标识左边）。
+  周组件顶栏里的幽灵（Pac-Man 的 ghost，用户指着实景图要求的造型）。
+
+  造型：圆拱头 + 两侧直边 + 底部三个波浪裙瓣 + 两只白眼黑瞳，整体橙黄。
+  文件名沿用 widget_pacman 只是图省事——早期做的是张口的吃豆人，
+  用户对着实景照片纠正为幽灵，这里改的是形状，不挪文件名。
 
   为什么用 VectorDrawable 而不是 shape/layer-list：
-  吃豆人是「圆减一个楔形缺口」，layer-list 只能叠加、做不了减法，
-  用背景色三角去遮缺口又会随主题和壁纸变色露馅。
-  minSdk 24 起原生 vector 在 RemoteViews 的 ImageView 里可正常加载，
-  这也是官方推荐的 widget 图标做法（不要用 AppCompat 的 app:srcCompat，
-  RemoteViews 不认 app 命名空间）。
+  layer-list 只能叠加、做不了「挖掉白眼」这种减法，用背景色去遮洞又会随
+  主题/壁纸变色露馅。minSdk 24 起原生 vector 在 RemoteViews 的 ImageView 里
+  可正常加载（官方推荐的 widget 图标做法，不要用 app:srcCompat，RemoteViews 不认）。
 
-  几何：圆心 (12,12)、半径 10、张口朝右 60°。
-  从圆心连到右上 (20.66,7)，沿大弧逆时针扫到右下 (20.66,17)，闭合。
+  几何（24×24）：头圆心 (12,11)、半径 10；两侧直边落到 y=18.5；
+  底部从右往左三个波浪瓣，瓣深 3.5（谷 18.5，峰 22）。
+  RemoteViews 里不认 tint，颜色只能写死在 fillColor 上。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+
+    <!-- 身体：M 左腰 → L 上到圆拱起点 → A 半圆 → L 右侧直边 → 三个波浪瓣回左下 -->
     <path
-        android:fillColor="#FFC107"
-        android:pathData="M12,12 L20.66,7 A10,10 0 1,0 20.66,17 Z" />
+        android:fillColor="#FFB852"
+        android:pathData="M2,18.5 L2,11 A10,10 0 0 1 22,11 L22,18.5 Q18.67,22.5 15.33,18.5 Q12,22.5 8.67,18.5 Q5.33,22.5 2,18.5 Z" />
+
+    <!-- 左眼白 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M6.3,9.5 a2.3,2.7 0 1,0 4.6,0 a2.3,2.7 0 1,0 -4.6,0 Z" />
+
+    <!-- 右眼白 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M13.1,9.5 a2.3,2.7 0 1,0 4.6,0 a2.3,2.7 0 1,0 -4.6,0 Z" />
+
+    <!-- 左瞳（略偏右下，像在往右追后面的进度点） -->
+    <path
+        android:fillColor="#FF1F1F1F"
+        android:pathData="M8.15,10.0 a1.15,1.15 0 1,0 2.3,0 a1.15,1.15 0 1,0 -2.3,0 Z" />
+
+    <!-- 右瞳 -->
+    <path
+        android:fillColor="#FF1F1F1F"
+        android:pathData="M14.95,10.0 a1.15,1.15 0 1,0 2.3,0 a1.15,1.15 0 1,0 -2.3,0 Z" />
 </vector>

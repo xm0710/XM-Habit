@@ -558,24 +558,40 @@ class InAppUpdateAndWidgetStyleTest {
     // ---------- v1.23 alpha 1 ----------
 
     @Test
-    fun `alpha1 widget head lifts up and sprouts a pacman`() {
+    fun `alpha1 widget head lifts up and sprouts a ghost`() {
         val layout = res("layout/widget_week.xml")
         // 表头整行上移：用 translationY 而不是缩行高 —— 行高一变，和下面格子的对齐就崩了
         assertTrue("表头整行上移 1.5dp", layout.contains("android:translationY=\"-1.5dp\""))
-        assertTrue("吃豆人 8dp", layout.contains("android:layout_width=\"8dp\""))
-        assertTrue("吃豆人挂在周一格内", layout.contains("android:id=\"@+id/head_pacman\""))
-        // 周一那格改成 FrameLayout 叠放，外层 weight 必须保留，否则 7 列均分被破坏
-        val h1Block = layout.substringAfter("<!-- 第一格：周一文字 + 左侧吃豆人").substringBefore("</FrameLayout>")
-        assertTrue("周一格仍是 weight=1", h1Block.contains("android:layout_weight=\"1\""))
-        assertTrue("文字仍占满整格并居中", h1Block.contains("android:gravity=\"center\""))
+
+        // v1.23 alpha 2（按用户实景图与指定位置改）：造型是幽灵不是张口吃豆人，
+        // 位置从周一格挪到顶栏、7 个进度点的右边，12dp。
+        val topBar = layout.substringAfter("android:id=\"@+id/top_bar\"")
+            .substringBefore("android:id=\"@+id/head_row\"")
+        assertTrue("幽灵挂在顶栏", topBar.contains("android:id=\"@+id/ghost\""))
+        assertTrue(
+            "幽灵在 7 个点右边",
+            topBar.indexOf("@+id/ghost") > topBar.indexOf("@+id/d7")
+        )
+        assertTrue("幽灵 12dp", Regex("""@\+id/ghost[\s\S]*?layout_width="12dp"""").containsMatchIn(topBar))
+
+        // 周一那格回归普通 TextView：上一版用 FrameLayout 叠幽灵，7 列里只有它换了容器，
+        // 用户看到「那一列整列都变小了」。结构重新与 h2..h7 完全同构。
+        assertFalse("周一格不再被 FrameLayout 包裹", layout.contains("@+id/head_pacman"))
+
+        val head = layout.substringAfter("android:id=\"@+id/head_row\"")
+            .substringBefore("</LinearLayout>")
+        assertTrue("7 列仍均分", Regex("android:layout_weight=\"1\"").findAll(head).count() == 7)
+        assertTrue("表头字号抬到 10sp（7 个）", Regex("android:textSize=\"10sp\"").findAll(head).count() == 7)
 
         // 排版收紧：只动内边距，不动任何控件尺寸
         assertTrue("内容区上下留白收到 8dp", layout.contains("android:paddingTop=\"8dp\""))
         assertTrue("顶栏最小高收到 24dp", layout.contains("android:minHeight=\"24dp\""))
 
-        val pacman = res("drawable/widget_pacman.xml")
-        assertTrue("吃豆人是黄色", pacman.contains("#FFC107"))
-        assertTrue("用 vector 而不是位图", pacman.contains("<vector"))
+        val ghost = res("drawable/widget_pacman.xml")
+        assertTrue("幽灵是橙黄", ghost.contains("#FFB852"))
+        assertTrue("两只白眼", Regex("#FFFFFFFF").findAll(ghost).count() == 2)
+        assertTrue("两只黑瞳", Regex("#FF1F1F1F").findAll(ghost).count() == 2)
+        assertTrue("用 vector 而不是位图", ghost.contains("<vector"))
 
         // 圆点描边从 2.5 退到 2.0（用户：太粗，留点空白）
         val future = res("drawable/widget_dot_outline_future.xml")
@@ -605,11 +621,39 @@ class InAppUpdateAndWidgetStyleTest {
         val settings = src("ui/SettingsScreen.kt")
         assertTrue("激活后出现二选一", settings.contains("R.string.dev_channel_beta") &&
             settings.contains("R.string.dev_channel_alpha"))
-        assertTrue("选择即落库", settings.contains("repo.prefs.devChannel = picked"))
+        assertTrue("选择即落库", settings.contains("repo.prefs.devChannel = key"))
         // 只判「是否激活」会让没选 alpha 的用户也被推自测包
         assertTrue("手动检查按通道取", settings.contains("repo.prefs.devAlphaChannel && repo.prefs.devChannel == \"alpha\""))
 
         val main = src("ui/MainActivity.kt")
         assertTrue("启动检查同样按通道取", main.contains("prefs.devAlphaChannel && prefs.devChannel == \"alpha\""))
+    }
+
+    // ---------- v1.23 alpha 2 ----------
+
+    @Test
+    fun `alpha2 dev channel is a short dropdown without the activate state`() {
+        val settings = src("ui/SettingsScreen.kt")
+        // 用户：「验证完之后直接将激活去掉，在原来的位置新增一个短弹窗，把后面那两个选项放进去」，
+        // 随后明确纠正：是下拉菜单，不是弹窗。
+        assertTrue(
+            "验证通过后原位换成下拉菜单",
+            settings.contains("DropdownMenu(expanded = menuOpen") &&
+                settings.contains("DropdownMenuItem(")
+        )
+        assertTrue(
+            "菜单只有 beta / alpha 两项",
+            settings.contains("private val DEV_CHANNELS = listOf(\"beta\", \"alpha\")")
+        )
+        assertFalse("不再有「关闭 / 取消激活」按钮", settings.contains("R.string.dev_channel_reset"))
+        assertFalse("不再摊开「接收版本」单选组", settings.contains("R.string.dev_channel_pick"))
+        assertFalse("不再显示「已激活」文案", settings.contains("R.string.dev_channel_active"))
+        // 触发入口仍只在验证通过之后出现：下拉在 devOn 分支里，激活按钮落在 else 分支
+        val menuAt = settings.indexOf("DropdownMenu(expanded = menuOpen")
+        val activateAt = settings.indexOf("R.string.dev_channel_activate")
+        assertTrue(
+            "下拉在验证分支内、激活按钮在未验证分支",
+            menuAt > settings.indexOf("if (devOn) {") && activateAt > menuAt
+        )
     }
 }

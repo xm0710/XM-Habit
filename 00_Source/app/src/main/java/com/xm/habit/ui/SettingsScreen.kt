@@ -41,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ChevronRight
@@ -59,6 +60,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
@@ -1268,19 +1271,28 @@ private fun formatSpeed(bps: Long): String = when {
  */
 private const val DEV_CHANNEL_PASSWORD = "1222"
 
+/** 开发者通道里可选的两种收包序列（顺序即菜单顺序，beta 在前 = 更保守）。 */
+private val DEV_CHANNELS = listOf("beta", "alpha")
+
+@Composable
+private fun devChannelLabel(key: String): String = stringResource(
+    if (key == "alpha") R.string.dev_channel_alpha else R.string.dev_channel_beta
+)
+
 /**
  * 开发者测试通道。
  *
- * 交互：未激活 → 「激活」按钮 → 输密码 → 对了就持久化并激活，之后不再询问
- * （用户明确要求「仅需验证一次」）。激活后普通的「检查更新」自动改走 alpha 系列，
- * 不用再多点一个按钮——这才符合「通过验证就能直接更新 Alpha 版本」。
- * 激活后可以随时「关闭」，退出后回到常规的 beta/正式版检查逻辑。
+ * 交互（v1.23 alpha 2 起，用户改的）：未验证 → 右侧「激活」按钮 → 输密码；
+ * 验证通过后**不再显示任何激活状态**，原来的「激活」位置直接换成一个通道下拉菜单，
+ * 菜单里只有 Beta / Alpha 两项，点选即生效并持久化，之后不再输密码。
+ * 早前是「激活后卡片里摊开一块二选一单选组」，用户觉得占地方，改成下拉。
  */
 @Composable
 private fun DevChannelCard(repo: Repository) {
     var devOn by remember { mutableStateOf(repo.prefs.devAlphaChannel) }
-    // 通道选择与「是否激活」分开：激活只是开了权限，收哪种版本由用户显式选，默认 beta
+    // 通道选择与「是否验证过」分开：验证只是开权限，收哪种版本由用户显式选，默认 beta
     var channel by remember { mutableStateOf(repo.prefs.devChannel) }
+    var menuOpen by remember { mutableStateOf(false) }
     var pwdOpen by remember { mutableStateOf(false) }
     var pwd by remember { mutableStateOf("") }
     var pwdError by remember { mutableStateOf(false) }
@@ -1289,10 +1301,53 @@ private fun DevChannelCard(repo: Repository) {
     SettingCard {
         SettingRow(icon = Icons.Filled.BugReport, label = stringResource(R.string.dev_channel_title)) {
             if (devOn) {
-                TextButton(onClick = {
-                    repo.prefs.devAlphaChannel = false
-                    devOn = false
-                }) { Text(stringResource(R.string.dev_channel_reset)) }
+                Box {
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { menuOpen = true }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            devChannelLabel(channel),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        val arrow by animateFloatAsState(
+                            if (menuOpen) 180f else 0f,
+                            label = "devArrow"
+                        )
+                        Icon(
+                            Icons.Filled.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = arrow }
+                        )
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DEV_CHANNELS.forEach { key ->
+                            DropdownMenuItem(
+                                text = { Text(devChannelLabel(key)) },
+                                trailingIcon = if (channel == key) {
+                                    {
+                                        Icon(
+                                            Icons.Filled.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else null,
+                                onClick = {
+                                    channel = key
+                                    repo.prefs.devChannel = key
+                                    menuOpen = false
+                                }
+                            )
+                        }
+                    }
+                }
             } else {
                 TextButton(onClick = {
                     pwd = ""
@@ -1307,28 +1362,14 @@ private fun DevChannelCard(repo: Repository) {
             bodyColor = Tone.muted
         )
         if (devOn) {
-            Spacer(Modifier.height(4.dp))
-            // 二选一：激活后到底收 beta 还是 alpha。
-            // 早前是「激活即 alpha」，用户反馈那样一开就容易被自测包顶掉正式版本。
-            SettingChoiceBlock(
-                stringResource(R.string.dev_channel_pick),
-                listOf(
-                    "beta" to stringResource(R.string.dev_channel_beta),
-                    "alpha" to stringResource(R.string.dev_channel_alpha)
-                ),
-                channel
-            ) { picked ->
-                channel = picked
-                repo.prefs.devChannel = picked
-            }
-            Spacer(Modifier.height(4.dp))
             Text(
                 stringResource(
                     if (channel == "alpha") R.string.dev_channel_alpha_hint
                     else R.string.dev_channel_beta_hint
                 ),
                 style = MaterialTheme.typography.labelSmall,
-                color = Tone.muted
+                color = Tone.muted,
+                modifier = Modifier.padding(top = 2.dp)
             )
         }
     }

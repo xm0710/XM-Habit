@@ -354,13 +354,15 @@ object WidgetKit {
     }
 
     /** 星期表头，与格子行同构所以天然对齐；今天用主色突出。 */
+    /** 星期表头，与格子行同构所以天然对齐；今天用主色突出。
+     *  字号 10sp：缩小到 9sp 时 7 列在窄屏上挤成一团，用户反馈「都看着变小了」。 */
     fun paintHead(rv: RemoteViews, labels: List<String>, todayIndex: Int, skin: WidgetSkin) {
         for (i in 0..6) {
             textWithScale(
                 rv, HEAD_LABEL[i],
                 labels.getOrElse(i) { "" }.take(2),
                 if (i == todayIndex) skin.accent else skin.subtitle,
-                9f, skin
+                10f, skin
             )
         }
     }
