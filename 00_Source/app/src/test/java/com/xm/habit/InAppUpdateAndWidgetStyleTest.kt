@@ -572,7 +572,7 @@ class InAppUpdateAndWidgetStyleTest {
             "幽灵在 7 个点右边",
             topBar.indexOf("@+id/ghost") > topBar.indexOf("@+id/d7")
         )
-        assertTrue("幽灵 12dp", Regex("""@\+id/ghost[\s\S]*?layout_width="12dp"""").containsMatchIn(topBar))
+        assertTrue("幽灵 14dp", Regex("""@\+id/ghost[\s\S]*?layout_width="14dp"""").containsMatchIn(topBar))
 
         // 周一那格回归普通 TextView：上一版用 FrameLayout 叠幽灵，7 列里只有它换了容器，
         // 用户看到「那一列整列都变小了」。结构重新与 h2..h7 完全同构。
@@ -591,6 +591,8 @@ class InAppUpdateAndWidgetStyleTest {
         assertTrue("幽灵是橙黄", ghost.contains("#FFB852"))
         assertTrue("两只白眼", Regex("#FFFFFFFF").findAll(ghost).count() == 2)
         assertTrue("两只黑瞳", Regex("#FF1F1F1F").findAll(ghost).count() == 2)
+        // 用户：眼睛应该朝左边看。左眼白圆心 x=8.6、右眼白 15.3；瞳孔圆心各偏左 0.7（7.9 / 14.6）
+        assertTrue("瞳孔朝左", ghost.contains("M6.75,10.0") && ghost.contains("M13.45,10.0"))
         assertTrue("用 vector 而不是位图", ghost.contains("<vector"))
 
         // 圆点描边从 2.5 退到 2.0（用户：太粗，留点空白）

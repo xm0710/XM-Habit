@@ -14,6 +14,7 @@
   几何（24×24）：头圆心 (12,11)、半径 10；两侧直边落到 y=18.5；
   底部从右往左三个波浪瓣，瓣深 3.5（谷 18.5，峰 22）。
   RemoteViews 里不认 tint，颜色只能写死在 fillColor 上。
+  两只瞳孔都比眼白中心偏左 0.7（用户要求：眼睛朝左边看）。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
@@ -36,13 +37,13 @@
         android:fillColor="#FFFFFFFF"
         android:pathData="M13.1,9.5 a2.3,2.7 0 1,0 4.6,0 a2.3,2.7 0 1,0 -4.6,0 Z" />
 
-    <!-- 左瞳（略偏右下，像在往右追后面的进度点） -->
+    <!-- 左瞳（朝左看：比眼白中心偏左 0.7，像盯着左边已过去的日期） -->
     <path
         android:fillColor="#FF1F1F1F"
-        android:pathData="M8.15,10.0 a1.15,1.15 0 1,0 2.3,0 a1.15,1.15 0 1,0 -2.3,0 Z" />
+        android:pathData="M6.75,10.0 a1.15,1.15 0 1,0 2.3,0 a1.15,1.15 0 1,0 -2.3,0 Z" />
 
-    <!-- 右瞳 -->
+    <!-- 右瞳（同样朝左） -->
     <path
         android:fillColor="#FF1F1F1F"
-        android:pathData="M14.95,10.0 a1.15,1.15 0 1,0 2.3,0 a1.15,1.15 0 1,0 -2.3,0 Z" />
+        android:pathData="M13.45,10.0 a1.15,1.15 0 1,0 2.3,0 a1.15,1.15 0 1,0 -2.3,0 Z" />
 </vector>

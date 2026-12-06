@@ -136,11 +136,11 @@
                 android:src="@drawable/widget_dot_outline" />
 
             <!-- 幽灵：紧跟在 7 个进度点右边（用户指定位置），像追着点跑。
-                 12dp 是顶栏 24dp 内既看得清眼睛、又不抢点位焦点的折中尺寸。 -->
+                 14dp：12dp 装机后用户反馈「小了点」，顶栏 24dp 仍装得下。 -->
             <ImageView
                 android:id="@+id/ghost"
-                android:layout_width="12dp"
-                android:layout_height="12dp"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
                 android:layout_marginEnd="4dp"
                 android:contentDescription="@null"
                 android:src="@drawable/widget_pacman" />
