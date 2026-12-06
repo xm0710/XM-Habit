@@ -387,7 +387,7 @@ class InAppUpdateAndWidgetStyleTest {
         val dialog = src("ui/UpdatePromptDialog.kt")
         assertTrue("弹窗公告走 Markdown", dialog.contains("MarkdownText("))
         val settings = src("ui/SettingsScreen.kt")
-        assertTrue("更新面板公告走 Markdown", settings.contains("MarkdownText(announcementBody)"))
+        assertTrue("更新面板公告走 Markdown", settings.contains("MarkdownText(announcementBody"))
     }
 
     @Test
@@ -542,7 +542,7 @@ class InAppUpdateAndWidgetStyleTest {
         assertTrue("未来点浓度提到 55%", skin.contains("upcomingDot = mix(bg, on, 0.55f)"))
 
         val future = res("drawable/widget_dot_outline_future.xml")
-        assertTrue("未来点有专用粗描边", future.contains("android:width=\"2.5dp\""))
+        assertTrue("未来点有专用粗描边", future.contains("android:width=\"2.0dp\""))
 
         // 「已过去但没打卡」是"错过"的语义，应该低调，不能被连坐加粗
         val plain = res("drawable/widget_dot_outline.xml")
@@ -553,5 +553,63 @@ class InAppUpdateAndWidgetStyleTest {
         assertTrue("未来日期用粗描边图", kit.contains("upcoming -> R.drawable.widget_dot_outline_future"))
         assertTrue("未来点尺寸提到 7dp", kit.contains("val dp = if (i == todayIndex) 10f else 7f"))
         assertFalse("4dp 的糊点已消失", kit.contains("else -> 4f"))
+    }
+
+    // ---------- v1.23 alpha 1 ----------
+
+    @Test
+    fun `alpha1 widget head lifts up and sprouts a pacman`() {
+        val layout = res("layout/widget_week.xml")
+        // 表头整行上移：用 translationY 而不是缩行高 —— 行高一变，和下面格子的对齐就崩了
+        assertTrue("表头整行上移 1.5dp", layout.contains("android:translationY=\"-1.5dp\""))
+        assertTrue("吃豆人 8dp", layout.contains("android:layout_width=\"8dp\""))
+        assertTrue("吃豆人挂在周一格内", layout.contains("android:id=\"@+id/head_pacman\""))
+        // 周一那格改成 FrameLayout 叠放，外层 weight 必须保留，否则 7 列均分被破坏
+        val h1Block = layout.substringAfter("<!-- 第一格：周一文字 + 左侧吃豆人").substringBefore("</FrameLayout>")
+        assertTrue("周一格仍是 weight=1", h1Block.contains("android:layout_weight=\"1\""))
+        assertTrue("文字仍占满整格并居中", h1Block.contains("android:gravity=\"center\""))
+
+        // 排版收紧：只动内边距，不动任何控件尺寸
+        assertTrue("内容区上下留白收到 8dp", layout.contains("android:paddingTop=\"8dp\""))
+        assertTrue("顶栏最小高收到 24dp", layout.contains("android:minHeight=\"24dp\""))
+
+        val pacman = res("drawable/widget_pacman.xml")
+        assertTrue("吃豆人是黄色", pacman.contains("#FFC107"))
+        assertTrue("用 vector 而不是位图", pacman.contains("<vector"))
+
+        // 圆点描边从 2.5 退到 2.0（用户：太粗，留点空白）
+        val future = res("drawable/widget_dot_outline_future.xml")
+        assertTrue("未来点描边 2.0dp", future.contains("android:width=\"2.0dp\""))
+    }
+
+    @Test
+    fun `alpha1 release notes keep only three sections and hide the hash`() {
+        // 公告只保留：版本号 + 更新效果 + 影响范围。自动 diff 段不再追加。
+        // moduleRoot 是 00_Source/app，workflow 在仓库根，要上溯两级
+        val wf = File(File(moduleRoot, "../.."), ".github/workflows/release-apk.yml").readText()
+        assertFalse("不再追加版本对比段", wf.contains("## 相对"))
+        assertTrue("SHA 写成单行 HTML 注释", wf.contains("printf '\\n<!-- APK SHA-256: %s -->\\n'"))
+
+        // App 端过滤：行内出现 SHA-256 就整行剔除，所以单行注释连壳一起消失，
+        // 不会留下 `<!--` / `-->` 两个残片。这里断言「按行过滤」这个形态没被改成子串替换。
+        val checker = src("domain/UpdateChecker.kt")
+        assertTrue("按行过滤而非只删影子串", checker.contains(".filterNot { SHA_LINE.containsMatchIn(it) }"))
+    }
+
+    @Test
+    fun `alpha1 dev channel lets user pick beta or alpha after unlocking`() {
+        val prefs = src("data/Prefs.kt")
+        assertTrue("通道选择独立持久化", prefs.contains("var devChannel: String"))
+        assertTrue("默认 beta", prefs.contains("sp.getString(\"dev_channel\", \"beta\")"))
+
+        val settings = src("ui/SettingsScreen.kt")
+        assertTrue("激活后出现二选一", settings.contains("R.string.dev_channel_beta") &&
+            settings.contains("R.string.dev_channel_alpha"))
+        assertTrue("选择即落库", settings.contains("repo.prefs.devChannel = picked"))
+        // 只判「是否激活」会让没选 alpha 的用户也被推自测包
+        assertTrue("手动检查按通道取", settings.contains("repo.prefs.devAlphaChannel && repo.prefs.devChannel == \"alpha\""))
+
+        val main = src("ui/MainActivity.kt")
+        assertTrue("启动检查同样按通道取", main.contains("prefs.devAlphaChannel && prefs.devChannel == \"alpha\""))
     }
 }

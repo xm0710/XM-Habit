@@ -218,6 +218,11 @@ object UpdateChecker {
         splitTopLevelObjects(json)
             .mapNotNull { parseRelease(it, baseUrl) }
             .filter { it.apkUrl.isNotBlank() }
+            // 普通通道**永不接收 alpha**：alpha 是自测包，只走 pickBestAlpha。
+            // 不能只依赖 parseVersionCode 把 alpha 压到 0 档 —— 那只在「同基线」时有效。
+            // 一旦 alpha 基线更高（如 1.23-alpha1 = 1230000 vs 1.22-beta2 = 1220002），
+            // 数值反而更大，beta 用户会被悄无声息地推上一个自测包。这里必须显式排除。
+            .filter { alphaSeq(it.tagName) < 0 }
             .maxByOrNull { it.versionCode }
 
     // ---------------- 开发者测试通道（alpha） ----------------

@@ -258,7 +258,9 @@ class WidgetLayoutGuardTest {
         // 用户要求：部件日期与周一/周二表头字体收小，垂直空间让给下面的习惯列表。
         assertTrue("日期范围 10sp", week.contains("android:textSize=\"10sp\""))
         // 表头 7 个 TextView 必须是 9sp、行高 14dp，且仍与格子同构（weight + marginEnd）
-        val head = week.substringAfter("android:id=\"@+id/head_row\"").substringBefore("<!--")
+        // 截到习惯列表为止：表头里现在嵌了吃豆人（FrameLayout + 注释），
+        // 用 "<!--" 当右边界会在第一条注释处截断，把 7 个星期标签全排除在外。
+        val head = week.substringAfter("android:id=\"@+id/head_row\"").substringBefore("android:id=\"@+id/habit_list\"")
         assertTrue("星期表头 9sp（7 个）", Regex("android:textSize=\"9sp\"").findAll(head).count() == 7)
         assertTrue("表头行高 14dp（7 个）", Regex("android:layout_height=\"14dp\"").findAll(head).count() == 7)
         assertTrue("表头仍均分", head.contains("android:layout_weight=\"1\""))

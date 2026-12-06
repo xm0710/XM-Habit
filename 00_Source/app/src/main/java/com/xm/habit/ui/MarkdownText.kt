@@ -145,10 +145,18 @@ fun MarkdownText(
     markdown: String,
     modifier: Modifier = Modifier,
     bodyStyle: TextStyle = MaterialTheme.typography.bodyMedium,
-    bodyColor: Color = Tone.strong
+    bodyColor: Color = Tone.strong,
+    /**
+     * 块与块之间的垂直间距。
+     *
+     * 默认 2dp 是给「笔记正文」这类连续文本用的——条目挨得紧才像个整体。
+     * 公告类长文本要「拉开段落间距」（用户规格），传 6dp 以上，让每一条
+     * 目自己站住，扫读时不会连成一片。
+     */
+    blockSpacing: androidx.compose.ui.unit.Dp = 2.dp
 ) {
     val blocks = remember(markdown) { parseMarkdown(markdown) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(blockSpacing)) {
         blocks.forEach { block ->
             when (block) {
                 is MdBlock.Heading -> {

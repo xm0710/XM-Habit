@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  周组件表头左侧的吃豆人（用户要求：黄色，放在星期标识左边）。
+
+  为什么用 VectorDrawable 而不是 shape/layer-list：
+  吃豆人是「圆减一个楔形缺口」，layer-list 只能叠加、做不了减法，
+  用背景色三角去遮缺口又会随主题和壁纸变色露馅。
+  minSdk 24 起原生 vector 在 RemoteViews 的 ImageView 里可正常加载，
+  这也是官方推荐的 widget 图标做法（不要用 AppCompat 的 app:srcCompat，
+  RemoteViews 不认 app 命名空间）。
+
+  几何：圆心 (12,12)、半径 10、张口朝右 60°。
+  从圆心连到右上 (20.66,7)，沿大弧逆时针扫到右下 (20.66,17)，闭合。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFC107"
+        android:pathData="M12,12 L20.66,7 A10,10 0 1,0 20.66,17 Z" />
+</vector>

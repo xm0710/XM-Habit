@@ -324,7 +324,12 @@
     <string name="update_pick_read_failed">无法读取所选安装包</string>
     <!-- 开发者测试通道（alpha） -->
     <string name="dev_channel_title">开发者测试</string>
-    <string name="dev_channel_desc">验证后可获取 **Alpha 自测版本**。自测包优先级低于 beta 与正式版，仅在测试期使用。</string>
+    <string name="dev_channel_desc">验证后可自行选择接收 **Beta** 或 **Alpha** 版本。Alpha 为内部自测包，普通用户永远收不到。</string>
+    <string name="dev_channel_pick">接收版本</string>
+    <string name="dev_channel_beta">接受 Beta</string>
+    <string name="dev_channel_alpha">接受 Alpha</string>
+    <string name="dev_channel_beta_hint">只收 Beta 与正式版，测试包不会打扰你。</string>
+    <string name="dev_channel_alpha_hint">只从 Alpha 序列里挑最新的，用于内部自测。</string>
     <string name="dev_channel_activate">激活</string>
     <string name="dev_channel_active">已激活</string>
     <string name="dev_channel_reset">关闭</string>

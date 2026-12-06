@@ -125,13 +125,27 @@ class Prefs(context: Context) {
     /**
      * 开发者测试通道：密码验证一次通过后置 true，之后不再询问。
      *
-     * 开启后「检查更新」改为只看 alpha 系列 release（自测包），
-     * 并且允许从 beta/正式版降级切到 alpha——这是自测场景的刚需，
-     * 普通用户的版本比较永远认为 alpha 低于同版本 beta，收不到 alpha 提示。
+     * 这只表示「已激活」，**不代表接收 alpha**——具体收哪种版本看 [devChannel]。
+     * 早前版本激活即走 alpha，现在激活后还要显式二选一，避免手滑点开就被顶上自测包。
      */
     var devAlphaChannel: Boolean
         get() = sp.getBoolean("dev_alpha_channel", false)
         set(value) = sp.edit().putBoolean("dev_alpha_channel", value).apply()
+
+    /**
+     * 开发者通道激活后接收哪种版本：`beta`（默认）或 `alpha`。
+     *
+     * - `beta`  = 走普通逻辑不挑 alpha，拿到的是最高 beta/正式版
+     * - `alpha` = 只在 alpha 序列里挑最高的
+     *
+     * 默认 `beta`：验证密码只是「开了权限」，不是「要装测试包」。
+     * 旧版本没有这个字段，getBoolean 回退到 beta，行为与升级前一致（升级前激活即 alpha，
+     * 这里会静默变成 beta——但旧版本的 alpha 通道本来就只对已激活用户生效，
+     * 升级后需要重新选一次 alpha，属于预期内的收紧）。
+     */
+    var devChannel: String
+        get() = sp.getString("dev_channel", "beta") ?: "beta"
+        set(value) = sp.edit().putString("dev_channel", value).apply()
 
     // ---- 「待安装」包的持久化状态机（无包 → 下载中 → 待安装 → 已安装/失效）----
 

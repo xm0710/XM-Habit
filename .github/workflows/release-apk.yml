@@ -40,7 +40,7 @@ jobs:
           echo "file=$FILE" >> "$GITHUB_OUTPUT"
           echo "✅ 找到 $FILE（$(du -h "$FILE" | cut -f1)）"
 
-      - name: 生成发布说明（公告置顶）
+      - name: 生成发布说明（公告 + 隐藏校验行）
         id: notes
         env:
           TAG: ${{ github.ref_name }}
@@ -48,44 +48,23 @@ jobs:
           set -euo pipefail
           NOTES="/tmp/release-notes.md"
 
-          # 找上一个版本：从本 tag 的父提交往回找最近的可达 tag。
-          #
-          # ⚠️ 不能用 `git tag --sort=-v:refname | head -1`：version sort 把
-          #    `v1.21-beta4` 排在 `v1.21` 之后（后缀更长 = 更大），于是 v1.22-beta
-          #    的对比基准被错选成 v1.21-beta4，把 v1.21 正式版的提交又列了一遍。
-          #    git describe 按提交拓扑回溯，拿到的就是真正上一个发版点。
-          PREV="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
-
           {
-            # ── 第一段：本版完整说明（用户给的更新公告）置顶，一级标题原样保留 ──
+            # ── 正文只有公告本身（用户规格：版本号 + 更新效果 + 影响范围三段式）──
             # TAG 本身已带 v 前缀（v1.16.0-beta11），changes.md 文件名也是 v1.16.0-beta11-changes.md。
             # 千万别写成 v${TAG}，那会拼出 vv1.16.0-beta11。
+            #
+            # 不再追加「相对上一版改了什么」：自动 diff 是给开发者的，不是公告。
+            # 用户明确要求公告「只保留三段」，提交列表挪到 git log / Release 页面的
+            # commit 链接里看。想查历史仍然查得到，只是不再糊在公告上。
             CHANGES="02_Output/${TAG}-changes.md"
             if [ -f "$CHANGES" ]; then
               cat "$CHANGES"
             else
               echo "_本版没有独立的改动说明文件。_"
             fi
-            echo
-            echo "---"
-            echo
-
-            # ── 第二段：与上一版相比改了什么，放在公告之后 ──
-            if [ -n "$PREV" ]; then
-              echo "## 相对 \`$PREV\` 改了什么"
-              echo
-              # 排除「补 XX 改动说明」这类纯发布维护提交，只留真正的改动
-              git log --no-merges --pretty=format:'- %s' "$PREV..$TAG" \
-                | grep -v '改动说明' || true
-              echo
-            else
-              echo "## 首个版本"
-              echo
-            fi
           } > "$NOTES"
 
           echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
-          echo "上一个版本：${PREV:-（无）}"
           echo "发布说明共 $(wc -l < "$NOTES") 行"
 
       - name: 创建或更新 Release
@@ -105,15 +84,13 @@ jobs:
             *beta*|*alpha*|*rc[0-9]*) PRE="--prerelease" ;;
           esac
 
-          # 把 APK 的 SHA-256 追加到发布说明末尾：App 内更新校验用
-          # （UpdateChecker 从 body 解析；本地下载完成时算 hash 比对）
+          # 把 APK 的 SHA-256 以 HTML 注释写进正文：GitHub 渲染时不可见，用户看不到；
+          # App 端解析 sha 读的是原始 body，照样能取到 → 下载校验能力不减。
+          # ⚠️ 必须写成单行。分成 `<!--` / 值 / `-->` 三行的话，App 的 displayNotes
+          #    按行过滤只能删掉含 SHA-256 的那一行，剩下的 `<!--` 和 `-->` 两行
+          #    会当成正文露在公告里（这正是 v1.22 之前漏过的形态）。
           SHA="$(sha256sum "$FILE" | awk '{print $1}')"
-          {
-            echo
-            echo "---"
-            echo
-            echo "APK SHA-256: \`$SHA\`"
-          } >> "$NOTES"
+          printf '\n<!-- APK SHA-256: %s -->\n' "$SHA" >> "$NOTES"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG 已存在，覆盖附件并刷新说明"

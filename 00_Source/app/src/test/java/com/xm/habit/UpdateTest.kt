@@ -137,6 +137,40 @@ class UpdateTest {
     }
 
     @Test
+    fun `pickBest never hands an alpha build to regular users`() {
+        // 真实泄漏场景：1.23-alpha1 的基线(12300)比 1.22-beta2(12200)高，
+        // parseVersionCode 把 alpha 压到 0 档也救不回来（1230000 > 1220002）。
+        // 只靠 suffix 分档是不够的，必须显式排除 alpha。
+        val json = """
+            [
+              {"tag_name":"v1.22-beta2","prerelease":true,"body":"beta","assets":[
+                {"browser_download_url":"https://github.com/o/r/releases/download/v1.22-beta2/a.apk"}]},
+              {"tag_name":"v1.23-alpha1","prerelease":true,"body":"alpha","assets":[
+                {"browser_download_url":"https://github.com/o/r/releases/download/v1.23-alpha1/a.apk"}]}
+            ]
+        """.trimIndent()
+        val r = UpdateChecker.pickBest(json)
+        assertNotNull(r)
+        assertEquals("普通用户只能拿到 beta", "v1.22-beta2", r!!.tagName)
+        // 开发者通道仍应能挑到 alpha
+        assertEquals("alpha 通道挑到 alpha", "v1.23-alpha1", UpdateChecker.pickBestAlpha(json)!!.tagName)
+    }
+
+    @Test
+    fun `pickBest still works when only alpha exists`() {
+        // 排除 alpha 后不能把 null 当成"无更新"的理由掩盖配置错误——
+        // 只有 alpha 时普通通道就是没有可更新版本，返回 null 是对的。
+        val json = """
+            [
+              {"tag_name":"v1.23-alpha1","body":"alpha","assets":[
+                {"browser_download_url":"https://github.com/o/r/releases/download/v1.23-alpha1/a.apk"}]}
+            ]
+        """.trimIndent()
+        assertNull(UpdateChecker.pickBest(json))
+        assertNotNull(UpdateChecker.pickBestAlpha(json))
+    }
+
+    @Test
     fun `pickBest skips releases without apk asset`() {
         val json = """
             [

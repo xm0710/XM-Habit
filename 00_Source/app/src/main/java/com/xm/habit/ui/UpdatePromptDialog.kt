@@ -125,7 +125,7 @@ fun UpdatePromptDialog(
                     } else {
                         // 公告按 Markdown 渲染：标题/分组/列表/粗体/代码都有版式，
                         // 不再是一坨等宽纯文本
-                        MarkdownText(content)
+                        MarkdownText(content, blockSpacing = 6.dp)
                     }
                 }
             }

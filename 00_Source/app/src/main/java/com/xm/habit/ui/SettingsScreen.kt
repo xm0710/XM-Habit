@@ -978,7 +978,7 @@ private fun UpdatePanel(repo: Repository) {
                     scope.launch {
                         val localCode = com.xm.habit.domain.UpdateChecker.parseVersionCode(versionName)
                         // 开发者通道激活后，同一个按钮直接查 alpha 自测包（用户要求「直接更新」）
-                        val dev = repo.prefs.devAlphaChannel
+                        val dev = repo.prefs.devAlphaChannel && repo.prefs.devChannel == "alpha"
                         val r = com.xm.habit.util.UpdateDownloader.check(
                             com.xm.habit.domain.UpdateChecker.REPO,
                             localCode,
@@ -1248,7 +1248,7 @@ private fun UpdatePanel(repo: Repository) {
             color = Tone.muted
         )
     } else {
-        MarkdownText(announcementBody)
+        MarkdownText(announcementBody, blockSpacing = 6.dp)
     }
 }
 /** 下载速度格式化：B/s → KB/s → MB/s。 */
@@ -1279,6 +1279,8 @@ private const val DEV_CHANNEL_PASSWORD = "1222"
 @Composable
 private fun DevChannelCard(repo: Repository) {
     var devOn by remember { mutableStateOf(repo.prefs.devAlphaChannel) }
+    // 通道选择与「是否激活」分开：激活只是开了权限，收哪种版本由用户显式选，默认 beta
+    var channel by remember { mutableStateOf(repo.prefs.devChannel) }
     var pwdOpen by remember { mutableStateOf(false) }
     var pwd by remember { mutableStateOf("") }
     var pwdError by remember { mutableStateOf(false) }
@@ -1305,11 +1307,28 @@ private fun DevChannelCard(repo: Repository) {
             bodyColor = Tone.muted
         )
         if (devOn) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
+            // 二选一：激活后到底收 beta 还是 alpha。
+            // 早前是「激活即 alpha」，用户反馈那样一开就容易被自测包顶掉正式版本。
+            SettingChoiceBlock(
+                stringResource(R.string.dev_channel_pick),
+                listOf(
+                    "beta" to stringResource(R.string.dev_channel_beta),
+                    "alpha" to stringResource(R.string.dev_channel_alpha)
+                ),
+                channel
+            ) { picked ->
+                channel = picked
+                repo.prefs.devChannel = picked
+            }
+            Spacer(Modifier.height(4.dp))
             Text(
-                stringResource(R.string.dev_alpha_hint),
+                stringResource(
+                    if (channel == "alpha") R.string.dev_channel_alpha_hint
+                    else R.string.dev_channel_beta_hint
+                ),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary
+                color = Tone.muted
             )
         }
     }
