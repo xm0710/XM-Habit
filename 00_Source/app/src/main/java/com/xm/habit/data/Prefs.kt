@@ -123,25 +123,24 @@ class Prefs(context: Context) {
         set(value) = sp.edit().putString("update_source", value).apply()
 
     /**
-     * 开发者测试通道：密码验证一次通过后置 true，之后不再询问。
+     * 开发者通道**密码已验证过**（持久化，一次即可，之后不再询问）。
      *
-     * 这只表示「已激活」，**不代表接收 alpha**——具体收哪种版本看 [devChannel]。
-     * 早前版本激活即走 alpha，现在激活后还要显式二选一，避免手滑点开就被顶上自测包。
+     * 它只回答「这个人知道密码」，**不代表正在接收 alpha**——收不收看 [devChannel] 那个开关。
+     * 分成两个字段是必要的：如果拿一个字段兼管两件事，用户把 alpha 开关关掉就等于
+     * 撤销验证，下次再想开又得重新输密码。
+     *
+     * 键名沿用 `dev_alpha_channel`：旧版本只有「已激活」一个状态，读到 true 就是验证过，
+     * 这样升级上来的开发者不会被要求重新输入密码。新键 `dev_verified` 优先。
      */
-    var devAlphaChannel: Boolean
-        get() = sp.getBoolean("dev_alpha_channel", false)
-        set(value) = sp.edit().putBoolean("dev_alpha_channel", value).apply()
+    var devVerified: Boolean
+        get() = sp.getBoolean("dev_verified", sp.getBoolean("dev_alpha_channel", false))
+        set(value) = sp.edit().putBoolean("dev_verified", value).apply()
 
     /**
-     * 开发者通道激活后接收哪种版本：`beta`（默认）或 `alpha`。
+     * 开发者通道开关：`alpha` = 接收 Alpha 自测包（开），`beta` = 只收正式版与 Beta（关）。
      *
-     * - `beta`  = 走普通逻辑不挑 alpha，拿到的是最高 beta/正式版
-     * - `alpha` = 只在 alpha 序列里挑最高的
-     *
-     * 默认 `beta`：验证密码只是「开了权限」，不是「要装测试包」。
-     * 旧版本没有这个字段，getBoolean 回退到 beta，行为与升级前一致（升级前激活即 alpha，
-     * 这里会静默变成 beta——但旧版本的 alpha 通道本来就只对已激活用户生效，
-     * 升级后需要重新选一次 alpha，属于预期内的收紧）。
+     * 只有验证过密码才看得见这个开关，所以它本身就是「是否开启开发者通道」的答案。
+     * 未验证时恒为 `beta`，此时 [pickBest] 也不看 alpha，双保险。
      */
     var devChannel: String
         get() = sp.getString("dev_channel", "beta") ?: "beta"

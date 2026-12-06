@@ -18,7 +18,8 @@ object UpdateChecker {
     /**
      * 从 tag / versionName 解析可比较的版本号。
      *
-     * 版本策略：未敲定正式版前统一走 beta，如 `1.15.0 beta 1`。
+     * 版本策略：正式版 > beta > alpha（用户定）；beta 普通用户也能收到，
+     * alpha 只在开发者通道开关打开后才参与挑选。
      * 排序规则：alpha < 同版本 beta < 同版本正式版。
      *   v1.22 alpha 2 -> 1220000
      *   v1.22-beta    -> 1220001
@@ -213,12 +214,15 @@ object UpdateChecker {
      *
      * 为什么不用 /releases/latest：该接口**不返回预发布版本**，而 beta 版正是预发布，
      * 用它会导致 beta 用户永远收不到更新。
+     *
+     * 普通用户走这里：**正式版与 beta 都收**（用户定的策略），alpha 永远排除。
      */
     fun pickBest(json: String, baseUrl: String = "https://github.com"): Release? =
         splitTopLevelObjects(json)
             .mapNotNull { parseRelease(it, baseUrl) }
             .filter { it.apkUrl.isNotBlank() }
-            // 普通通道**永不接收 alpha**：alpha 是自测包，只走 pickBestAlpha。
+            // 普通通道**永不接收 alpha**：alpha 是自测包，只在开发者通道开关打开时
+            // 通过 pickBestAny 参与挑选。
             // 不能只依赖 parseVersionCode 把 alpha 压到 0 档 —— 那只在「同基线」时有效。
             // 一旦 alpha 基线更高（如 1.23-alpha1 = 1230000 vs 1.22-beta2 = 1220002），
             // 数值反而更大，beta 用户会被悄无声息地推上一个自测包。这里必须显式排除。
@@ -247,34 +251,47 @@ object UpdateChecker {
     private fun normTag(tag: String): String =
         tag.trim().trimStart('v', 'V').lowercase().replace(Regex("""[\s._-]+"""), "")
 
-    /** 开发者通道排序键：先比版本基线，再比 alpha 序号（同基线内 alpha3 > alpha2）。 */
-    private fun alphaRank(tag: String): Long =
-        parseVersionCode(tag).toLong() * 1000L + alphaSeq(tag).coerceAtLeast(0)
-
-    /** 开发者通道挑选：只在 alpha 系列里挑序号最高的那条。 */
-    fun pickBestAlpha(json: String, baseUrl: String = "https://github.com"): Release? =
-        splitTopLevelObjects(json)
-            .mapNotNull { parseRelease(it, baseUrl) }
-            .filter { it.apkUrl.isNotBlank() && alphaSeq(it.tagName) >= 0 }
-            .maxByOrNull { alphaRank(it.tagName) }
+    /**
+     * 三通道统一排序键（用户定的优先级：**正式版 > beta > alpha**）：
+     *  - 先比版本基线，1.24 的任何包都比 1.23 的新；
+     *  - 同基线内 [parseVersionCode] 的档位已经排好 alpha(0) < beta(1..97) < rc(98) < 正式版(99)；
+     *  - alpha 全被压到 0 档，同基线内还要再比一次序号（alpha3 > alpha2）。
+     *
+     * 解析不出来返回 0，调用方据此退回 versionCode 比较。
+     */
+    fun channelRank(tag: String): Long {
+        val code = parseVersionCode(tag)
+        if (code <= 0) return 0L
+        return code.toLong() * 1000L + alphaSeq(tag).coerceAtLeast(0)
+    }
 
     /**
-     * 开发者通道是否该更新：
-     *  - 远程不是 alpha → 不管；
-     *  - 远程和本地就是同一个版本 → 不提示（否则每次检查都弹一次自己）；
-     *  - 本地不是 alpha（beta/正式版）→ 允许切过去，这是自测的常规操作；
-     *  - 本地也是 alpha → 同基线比序号，跨基线比版本。
+     * 开发者通道挑选：三个通道**合流**，按 [channelRank] 取最高的一条。
+     *
+     * 早前这里是「只在 alpha 序列里挑」（pickBestAlpha），有两个坑：
+     *  1. 开了通道就再也收不到同基线的 beta / 正式版 —— alpha 转正之后用户卡在自测包上；
+     *  2. 只比 alpha 序号，会把「本地已是 beta、远端还是更旧的 alpha」判成更新，等于降级。
+     * 合流之后 alpha 只有在基线更高、或同基线序号更高时才赢，符合正式版 > beta > alpha。
      */
-    fun hasAlphaUpdate(remote: Release, localTag: String): Boolean {
-        val seq = alphaSeq(remote.tagName)
-        if (seq < 0) return false
+    fun pickBestAny(json: String, baseUrl: String = "https://github.com"): Release? =
+        splitTopLevelObjects(json)
+            .mapNotNull { parseRelease(it, baseUrl) }
+            .filter { it.apkUrl.isNotBlank() }
+            .maxByOrNull { channelRank(it.tagName) }
+
+    /**
+     * 是否有可装的新版本（普通 / 开发者通道共用同一条判据）。
+     *
+     * 用 [channelRank] 而不是 versionCode 直接比：alpha 全被压到 0 档，
+     * 只看 versionCode 分不出同基线的 alpha2 / alpha3；而只比 alpha 序号又会降级推送。
+     * 两边都解析不出来（历史版本名异常）时才退回 versionCode。
+     */
+    fun isUpdateAvailable(remote: Release, localCode: Int, localTag: String): Boolean {
         if (normTag(remote.tagName) == normTag(localTag)) return false
-        val localSeq = alphaSeq(localTag)
-        if (localSeq < 0) return true
-        val remoteBase = parseVersionCode(remote.tagName)
-        val localBase = parseVersionCode(localTag)
-        if (remoteBase != localBase) return remoteBase > localBase
-        return seq > localSeq
+        val remoteRank = channelRank(remote.tagName)
+        val localRank = channelRank(localTag)
+        if (remoteRank > 0L && localRank > 0L) return remoteRank > localRank
+        return hasUpdate(remote.versionCode, localCode)
     }
 
     /** 把 JSON 数组拆成顶层对象（跳过字符串内的括号，能正确处理转义引号）。 */

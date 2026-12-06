@@ -41,7 +41,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ChevronRight
@@ -60,8 +59,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
@@ -944,7 +941,7 @@ private fun UpdatePanel(repo: Repository) {
                     com.xm.habit.domain.UpdateChecker.REPO,
                     com.xm.habit.domain.UpdateChecker.parseVersionCode(vn),
                     repo.prefs,
-                    devAlpha = repo.prefs.devAlphaChannel,
+                    allowAlpha = repo.prefs.devVerified && repo.prefs.devChannel == "alpha",
                     localTag = vn
                 )
             }.getOrNull()?.let { r ->
@@ -980,13 +977,13 @@ private fun UpdatePanel(repo: Repository) {
                     found = null
                     scope.launch {
                         val localCode = com.xm.habit.domain.UpdateChecker.parseVersionCode(versionName)
-                        // 开发者通道激活后，同一个按钮直接查 alpha 自测包（用户要求「直接更新」）
-                        val dev = repo.prefs.devAlphaChannel && repo.prefs.devChannel == "alpha"
+                        // 开发者通道开关打开时，同一个按钮直接查 alpha 自测包（用户要求「直接更新」）
+                        val dev = repo.prefs.devVerified && repo.prefs.devChannel == "alpha"
                         val r = com.xm.habit.util.UpdateDownloader.check(
                             com.xm.habit.domain.UpdateChecker.REPO,
                             localCode,
                             repo.prefs,
-                            devAlpha = dev,
+                            allowAlpha = dev,
                             localTag = versionName
                         )
                         checking = false
@@ -1271,28 +1268,22 @@ private fun formatSpeed(bps: Long): String = when {
  */
 private const val DEV_CHANNEL_PASSWORD = "1222"
 
-/** 开发者通道里可选的两种收包序列（顺序即菜单顺序，beta 在前 = 更保守）。 */
-private val DEV_CHANNELS = listOf("beta", "alpha")
-
-@Composable
-private fun devChannelLabel(key: String): String = stringResource(
-    if (key == "alpha") R.string.dev_channel_alpha else R.string.dev_channel_beta
-)
-
 /**
  * 开发者测试通道。
  *
- * 交互（v1.23 alpha 2 起，用户改的）：未验证 → 右侧「激活」按钮 → 输密码；
- * 验证通过后**不再显示任何激活状态**，原来的「激活」位置直接换成一个通道下拉菜单，
- * 菜单里只有 Beta / Alpha 两项，点选即生效并持久化，之后不再输密码。
- * 早前是「激活后卡片里摊开一块二选一单选组」，用户觉得占地方，改成下拉。
+ * 交互（v1.24 起，用户定的）：**只有 Alpha 需要验证**，正式版和 Beta 普通用户都能正常更新。
+ *  - 未验证：右侧「激活」按钮 → 输密码 1222；
+ *  - 已验证：原位换成一个**开关**，开 = 接收 Alpha 自测包，关 = 只收正式版与 Beta。
+ *    验证状态单独持久化，开关关掉不会撤销验证，下次想开不用再输密码。
+ *
+ * 优先级由 [com.xm.habit.domain.UpdateChecker.pickBestAny] 保证：正式版 > Beta > Alpha，
+ * 且 alpha 只有在基线更高 / 同基线序号更高时才可能胜出，绝不降级。
  */
 @Composable
 private fun DevChannelCard(repo: Repository) {
-    var devOn by remember { mutableStateOf(repo.prefs.devAlphaChannel) }
-    // 通道选择与「是否验证过」分开：验证只是开权限，收哪种版本由用户显式选，默认 beta
-    var channel by remember { mutableStateOf(repo.prefs.devChannel) }
-    var menuOpen by remember { mutableStateOf(false) }
+    var verified by remember { mutableStateOf(repo.prefs.devVerified) }
+    // 开关本身：alpha = 开（接收自测包），beta = 关（默认，谁都不打扰）
+    var alphaOn by remember { mutableStateOf(repo.prefs.devChannel == "alpha") }
     var pwdOpen by remember { mutableStateOf(false) }
     var pwd by remember { mutableStateOf("") }
     var pwdError by remember { mutableStateOf(false) }
@@ -1300,54 +1291,14 @@ private fun DevChannelCard(repo: Repository) {
     Spacer(Modifier.height(14.dp))
     SettingCard {
         SettingRow(icon = Icons.Filled.BugReport, label = stringResource(R.string.dev_channel_title)) {
-            if (devOn) {
-                Box {
-                    Row(
-                        Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { menuOpen = true }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            devChannelLabel(channel),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(Modifier.width(2.dp))
-                        val arrow by animateFloatAsState(
-                            if (menuOpen) 180f else 0f,
-                            label = "devArrow"
-                        )
-                        Icon(
-                            Icons.Filled.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = arrow }
-                        )
+            if (verified) {
+                Switch(
+                    checked = alphaOn,
+                    onCheckedChange = { on ->
+                        alphaOn = on
+                        repo.prefs.devChannel = if (on) "alpha" else "beta"
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DEV_CHANNELS.forEach { key ->
-                            DropdownMenuItem(
-                                text = { Text(devChannelLabel(key)) },
-                                trailingIcon = if (channel == key) {
-                                    {
-                                        Icon(
-                                            Icons.Filled.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                } else null,
-                                onClick = {
-                                    channel = key
-                                    repo.prefs.devChannel = key
-                                    menuOpen = false
-                                }
-                            )
-                        }
-                    }
-                }
+                )
             } else {
                 TextButton(onClick = {
                     pwd = ""
@@ -1361,11 +1312,10 @@ private fun DevChannelCard(repo: Repository) {
             bodyStyle = MaterialTheme.typography.bodySmall,
             bodyColor = Tone.muted
         )
-        if (devOn) {
+        if (verified) {
             Text(
                 stringResource(
-                    if (channel == "alpha") R.string.dev_channel_alpha_hint
-                    else R.string.dev_channel_beta_hint
+                    if (alphaOn) R.string.dev_channel_on_hint else R.string.dev_channel_off_hint
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 color = Tone.muted,
@@ -1398,8 +1348,9 @@ private fun DevChannelCard(repo: Repository) {
             confirmButton = {
                 TextButton(onClick = {
                     if (pwd.trim() == DEV_CHANNEL_PASSWORD) {
-                        repo.prefs.devAlphaChannel = true
-                        devOn = true
+                        // 只落「验证过」，不改开关：验证不等于要装自测包，开关仍保持用户原状
+                        repo.prefs.devVerified = true
+                        verified = true
                         pwdOpen = false
                     } else {
                         pwdError = true

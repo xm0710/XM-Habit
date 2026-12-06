@@ -152,8 +152,8 @@ class UpdateTest {
         val r = UpdateChecker.pickBest(json)
         assertNotNull(r)
         assertEquals("普通用户只能拿到 beta", "v1.22-beta2", r!!.tagName)
-        // 开发者通道仍应能挑到 alpha
-        assertEquals("alpha 通道挑到 alpha", "v1.23-alpha1", UpdateChecker.pickBestAlpha(json)!!.tagName)
+        // 开发者通道开着时才允许 alpha 参与合流，且只有基线更高才赢
+        assertEquals("通道打开后挑到基线更高的 alpha", "v1.23-alpha1", UpdateChecker.pickBestAny(json)!!.tagName)
     }
 
     @Test
@@ -167,7 +167,7 @@ class UpdateTest {
             ]
         """.trimIndent()
         assertNull(UpdateChecker.pickBest(json))
-        assertNotNull(UpdateChecker.pickBestAlpha(json))
+        assertNotNull(UpdateChecker.pickBestAny(json))
     }
 
     @Test
@@ -215,8 +215,8 @@ class UpdateTest {
     }
 
     @Test
-    fun `pickBestAlpha only picks alpha and compares sequence`() {
-        val json = """
+    fun `pickBestAny merges channels with stable over beta over alpha`() {
+        val sameBase = """
             [
               {"tag_name":"v1.22","body":"正式","assets":[{"browser_download_url":"https://github.com/o/r/releases/download/v1.22/a.apk"}]},
               {"tag_name":"v1.22-beta","body":"beta","assets":[{"browser_download_url":"https://github.com/o/r/releases/download/v1.22-beta/a.apk"}]},
@@ -224,36 +224,87 @@ class UpdateTest {
               {"tag_name":"v1.22-alpha3","body":"a3","assets":[{"browser_download_url":"https://github.com/o/r/releases/download/v1.22-alpha3/a.apk"}]}
             ]
         """.trimIndent()
-        val r = UpdateChecker.pickBestAlpha(json)
-        assertEquals("v1.22-alpha3", r!!.tagName)
-        // 普通通道仍按版本号挑，永远是正式版最大
-        assertEquals("v1.22", UpdateChecker.pickBest(json)!!.tagName)
+        // 同基线：正式版 > beta > alpha，合流后也必须是正式版
+        assertEquals("v1.22", UpdateChecker.pickBestAny(sameBase)!!.tagName)
+        // 普通通道结果一致（alpha 被排除，剩下的最高本来就是正式版）
+        assertEquals("v1.22", UpdateChecker.pickBest(sameBase)!!.tagName)
+
+        val newerAlpha = """
+            [
+              {"tag_name":"v1.22","body":"正式","assets":[{"browser_download_url":"https://github.com/o/r/releases/download/v1.22/a.apk"}]},
+              {"tag_name":"v1.23-alpha1","body":"a","assets":[{"browser_download_url":"https://github.com/o/r/releases/download/v1.23-alpha1/a.apk"}]}
+            ]
+        """.trimIndent()
+        // 基线更高时 alpha 才允许赢：自测新功能的常规操作
+        assertEquals("v1.23-alpha1", UpdateChecker.pickBestAny(newerAlpha)!!.tagName)
+        // 但普通用户永远拿不到它
+        assertEquals("v1.22", UpdateChecker.pickBest(newerAlpha)!!.tagName)
     }
 
     @Test
-    fun `pickBestAlpha returns null when no alpha release exists`() {
+    fun `pickBestAny ranks same base alpha by sequence`() {
+        val json = """
+            [
+              {"tag_name":"v1.24-alpha2","body":"a2","assets":[{"browser_download_url":"https://github.com/o/r/releases/download/v1.24-alpha2/a.apk"}]},
+              {"tag_name":"v1.24-alpha5","body":"a5","assets":[{"browser_download_url":"https://github.com/o/r/releases/download/v1.24-alpha5/a.apk"}]}
+            ]
+        """.trimIndent()
+        // alpha 全被压到 0 档，versionCode 一样大，只能靠序号分先后
+        assertEquals("v1.24-alpha5", UpdateChecker.pickBestAny(json)!!.tagName)
+    }
+
+    @Test
+    fun `pickBestAny falls back to beta when no alpha exists`() {
         val json = """
             [{"tag_name":"v1.22-beta","body":"x","assets":[{"browser_download_url":"https://github.com/o/r/a.apk"}]}]
         """.trimIndent()
-        assertNull(UpdateChecker.pickBestAlpha(json))
+        assertEquals("v1.22-beta", UpdateChecker.pickBestAny(json)!!.tagName)
     }
 
     @Test
-    fun `dev channel allows switching from beta to alpha but not repeating same build`() {
+    fun `channel rank encodes stable over beta over alpha`() {
+        val stable = UpdateChecker.channelRank("v1.22")
+        val beta = UpdateChecker.channelRank("v1.22-beta")
+        val beta2 = UpdateChecker.channelRank("v1.22-beta2")
+        val alpha3 = UpdateChecker.channelRank("v1.22-alpha3")
+        val alpha4 = UpdateChecker.channelRank("v1.22-alpha4")
+        assertTrue("同基线 alpha3 < beta", alpha3 < beta)
+        assertTrue("同基线 beta < 正式版", beta < stable)
+        assertTrue("同基线 beta2 > beta", beta2 > beta)
+        assertTrue("同基线 alpha4 > alpha3", alpha4 > alpha3)
+        // 基线优先于档位：更高基线的 alpha 仍比低基线正式版新
+        assertTrue(
+            "1.23 alpha 比 1.22 正式版新",
+            UpdateChecker.channelRank("v1.23-alpha1") > UpdateChecker.channelRank("v1.22")
+        )
+        assertEquals("解析不出来当 0", 0L, UpdateChecker.channelRank("nightly"))
+    }
+
+    @Test
+    fun `dev channel never downgrades and never repeats the same build`() {
         val a3 = UpdateChecker.Release("v1.22-alpha3", 1220000, "u", "n")
-        // 本地 beta：允许切到 alpha（自测刚需）
-        assertTrue(UpdateChecker.hasAlphaUpdate(a3, "1.22 beta"))
-        // 本地已经是同一个包（写法不同：tag 带 v、"alpha3" vs "alpha 3"）：不提示
-        assertFalse(UpdateChecker.hasAlphaUpdate(a3, "1.22 alpha 3"))
         // 本地 alpha2：alpha3 更新
-        assertTrue(UpdateChecker.hasAlphaUpdate(a3, "1.22 alpha 2"))
+        assertTrue(UpdateChecker.isUpdateAvailable(a3, 1220000, "1.22 alpha 2"))
+        // 本地已经是同一个包（写法不同：tag 带 v、"alpha3" vs "alpha 3"）：不提示
+        assertFalse(UpdateChecker.isUpdateAvailable(a3, 1220000, "1.22 alpha 3"))
         // 本地 alpha4：不回退
-        assertFalse(UpdateChecker.hasAlphaUpdate(a3, "1.22 alpha 4"))
+        assertFalse(UpdateChecker.isUpdateAvailable(a3, 1220000, "1.22 alpha 4"))
+        // 本地是 beta / 正式版：同基线 beta 已高于 alpha，不能拿更旧的 alpha 顶掉它
+        assertFalse(UpdateChecker.isUpdateAvailable(a3, 1220001, "1.22 beta"))
+        assertFalse(UpdateChecker.isUpdateAvailable(a3, 1220099, "1.22"))
+        // 只有基线更高时才允许切到 alpha
+        val newer = UpdateChecker.Release("v1.23-alpha1", 1230000, "u", "n")
+        assertTrue(UpdateChecker.isUpdateAvailable(newer, 1220099, "1.22"))
     }
 
     @Test
-    fun `dev channel ignores non alpha release`() {
+    fun `dev channel picks up beta and stable over an installed alpha`() {
+        // alpha 转正必须能收到：早前「只看 alpha」的实现会让人永远卡在自测包上
         val beta = UpdateChecker.Release("v1.22-beta", 1220001, "u", "n")
-        assertFalse(UpdateChecker.hasAlphaUpdate(beta, "1.22 alpha 2"))
+        assertTrue(UpdateChecker.isUpdateAvailable(beta, 1220000, "1.22 alpha 2"))
+        val stable = UpdateChecker.Release("v1.22", 1220099, "u", "n")
+        assertTrue(UpdateChecker.isUpdateAvailable(stable, 1220000, "1.22 alpha 2"))
+        // 已是正式版就没得更新
+        assertFalse(UpdateChecker.isUpdateAvailable(stable, 1220099, "1.22"))
     }
 }

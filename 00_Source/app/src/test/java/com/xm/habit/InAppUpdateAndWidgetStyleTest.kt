@@ -517,18 +517,18 @@ class InAppUpdateAndWidgetStyleTest {
         assertTrue("有开发者区块", settings.contains("private fun DevChannelCard(repo: Repository)"))
         assertTrue("密码为 1222", settings.contains("DEV_CHANNEL_PASSWORD = \"1222\""))
         assertTrue("密码输入用数字密码键盘", settings.contains("KeyboardType.NumberPassword"))
-        assertTrue("验证通过即持久化", settings.contains("repo.prefs.devAlphaChannel = true"))
-        assertTrue("检查更新带通道参数", settings.contains("devAlpha = dev"))
+        assertTrue("验证通过即持久化", settings.contains("repo.prefs.devVerified = true"))
+        assertTrue("检查更新带通道参数", settings.contains("allowAlpha = dev"))
 
         val prefs = src("data/Prefs.kt")
-        assertTrue("激活状态持久化（仅验证一次）", prefs.contains("var devAlphaChannel: Boolean"))
+        assertTrue("验证状态持久化（仅验证一次）", prefs.contains("var devVerified: Boolean"))
 
         val dl = src("util/UpdateDownloader.kt")
-        assertTrue("下载器支持 alpha 通道", dl.contains("devAlpha: Boolean = false"))
-        assertTrue("alpha 走独立挑选", dl.contains("UpdateChecker.pickBestAlpha(json)"))
+        assertTrue("下载器支持 alpha 通道", dl.contains("allowAlpha: Boolean = false"))
+        assertTrue("通道打开时才让 alpha 合流", dl.contains("UpdateChecker.pickBestAny(json)"))
 
         val main = src("ui/MainActivity.kt")
-        assertTrue("启动自动检查也跟随通道", main.contains("devAlpha = prefs.devAlphaChannel"))
+        assertTrue("启动自动检查也跟随通道", main.contains("allowAlpha = prefs.devVerified"))
     }
 
     // ---------- v1.22 beta 2 ----------
@@ -615,47 +615,72 @@ class InAppUpdateAndWidgetStyleTest {
     }
 
     @Test
-    fun `alpha1 dev channel lets user pick beta or alpha after unlocking`() {
+    fun `alpha1 dev channel keeps beta and alpha preferences separate`() {
         val prefs = src("data/Prefs.kt")
-        assertTrue("通道选择独立持久化", prefs.contains("var devChannel: String"))
+        assertTrue("通道开关独立持久化", prefs.contains("var devChannel: String"))
         assertTrue("默认 beta", prefs.contains("sp.getString(\"dev_channel\", \"beta\")"))
+        // 验证状态与开关必须分开：合成一个字段的话，关掉 alpha 就等于撤销验证
+        assertTrue("验证状态独立持久化", prefs.contains("var devVerified: Boolean"))
 
         val settings = src("ui/SettingsScreen.kt")
-        assertTrue("激活后出现二选一", settings.contains("R.string.dev_channel_beta") &&
-            settings.contains("R.string.dev_channel_alpha"))
-        assertTrue("选择即落库", settings.contains("repo.prefs.devChannel = key"))
-        // 只判「是否激活」会让没选 alpha 的用户也被推自测包
-        assertTrue("手动检查按通道取", settings.contains("repo.prefs.devAlphaChannel && repo.prefs.devChannel == \"alpha\""))
+        assertTrue("开关开 = alpha、关 = beta", settings.contains("repo.prefs.devChannel = if (on) \"alpha\" else \"beta\""))
+        // 只判「验证过」会让开关关着的人也收到自测包
+        assertTrue(
+            "手动检查按开关取",
+            settings.contains("repo.prefs.devVerified && repo.prefs.devChannel == \"alpha\"")
+        )
 
         val main = src("ui/MainActivity.kt")
-        assertTrue("启动检查同样按通道取", main.contains("prefs.devAlphaChannel && prefs.devChannel == \"alpha\""))
+        assertTrue("启动检查同样按开关取", main.contains("prefs.devVerified && prefs.devChannel == \"alpha\""))
     }
 
     // ---------- v1.23 alpha 2 ----------
 
     @Test
-    fun `alpha2 dev channel is a short dropdown without the activate state`() {
+    fun `alpha2 dev channel no longer occupies space with a dropdown`() {
         val settings = src("ui/SettingsScreen.kt")
-        // 用户：「验证完之后直接将激活去掉，在原来的位置新增一个短弹窗，把后面那两个选项放进去」，
-        // 随后明确纠正：是下拉菜单，不是弹窗。
-        assertTrue(
-            "验证通过后原位换成下拉菜单",
-            settings.contains("DropdownMenu(expanded = menuOpen") &&
-                settings.contains("DropdownMenuItem(")
-        )
-        assertTrue(
-            "菜单只有 beta / alpha 两项",
-            settings.contains("private val DEV_CHANNELS = listOf(\"beta\", \"alpha\")")
-        )
+        // 用户最新要求：验证完之后原位放一个**开关**（决定是否开启开发者通道），
+        // 不再用下拉菜单摊两个选项。
+        assertFalse("下拉菜单已移除", settings.contains("DropdownMenu(expanded = menuOpen"))
+        assertFalse("不再有通道菜单常量", settings.contains("DEV_CHANNELS"))
+        assertTrue("原位换成开关", Regex("""Switch\(\s*checked = alphaOn,""").containsMatchIn(settings))
         assertFalse("不再有「关闭 / 取消激活」按钮", settings.contains("R.string.dev_channel_reset"))
         assertFalse("不再摊开「接收版本」单选组", settings.contains("R.string.dev_channel_pick"))
         assertFalse("不再显示「已激活」文案", settings.contains("R.string.dev_channel_active"))
-        // 触发入口仍只在验证通过之后出现：下拉在 devOn 分支里，激活按钮落在 else 分支
-        val menuAt = settings.indexOf("DropdownMenu(expanded = menuOpen")
+        // 开关只出现在验证通过之后；未验证仍是「激活」按钮
+        val switchAt = settings.indexOf("checked = alphaOn")
         val activateAt = settings.indexOf("R.string.dev_channel_activate")
         assertTrue(
-            "下拉在验证分支内、激活按钮在未验证分支",
-            menuAt > settings.indexOf("if (devOn) {") && activateAt > menuAt
+            "开关在验证分支内、激活按钮在未验证分支",
+            switchAt > settings.indexOf("if (verified) {") && activateAt > switchAt
         )
+    }
+
+    // ---------- v1.24 ----------
+
+    @Test
+    fun `only alpha needs verification while beta and stable are open to everyone`() {
+        // 用户定的策略：正式版 / beta 普通用户都能正常更新，只有 alpha 要验证；
+        // 优先级 正式版 > beta > alpha。
+        val checker = src("domain/UpdateChecker.kt")
+        assertTrue("普通通道同时收正式版与 beta", checker.contains(".filter { alphaSeq(it.tagName) < 0 }"))
+        assertTrue("三通道统一排序键", checker.contains("fun channelRank(tag: String): Long"))
+        assertTrue(
+            "同基线正式版 > beta > alpha 由档位保证",
+            checker.contains("isAlpha -> 0") && checker.contains("else -> 99")
+        )
+        assertTrue("合流挑选", checker.contains("fun pickBestAny("))
+        assertTrue("统一的新旧判据", checker.contains("fun isUpdateAvailable("))
+        // 旧的「只看 alpha」入口必须消失，否则又是「开了通道收不到转正」的老坑
+        assertFalse("不再有 pickBestAlpha", checker.contains("fun pickBestAlpha("))
+        assertFalse("不再有 hasAlphaUpdate", checker.contains("fun hasAlphaUpdate("))
+
+        val strings = res("values/strings.xml")
+        assertTrue(
+            "说明写清谁需要验证",
+            strings.contains("dev_channel_desc\">普通用户默认接收 **正式版** 与 **Beta**")
+        )
+        assertTrue("开启提示写明优先级", strings.contains("dev_channel_on_hint\">已开启：正式版 &gt; Beta &gt; Alpha"))
+        assertTrue("关闭提示", strings.contains("dev_channel_off_hint\">已关闭：只接收正式版与 Beta"))
     }
 }

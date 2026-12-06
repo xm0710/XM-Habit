@@ -280,9 +280,9 @@ fun AppRoot(
             com.xm.habit.domain.UpdateChecker.REPO,
             localCode,
             prefs,
-            // 通道选择与手动检查共用同一条判据：激活 且 选了 alpha 才查 alpha。
-            // 只判激活的话，用户开了权限却没选 alpha，也会被推自测包。
-            devAlpha = prefs.devAlphaChannel && prefs.devChannel == "alpha",
+            // 通道开关与手动检查共用同一条判据：验证过 且 开关打开（devChannel == alpha）。
+            // 只判「验证过」的话，用户开着权限却把开关关掉，仍会被推自测包。
+            allowAlpha = prefs.devVerified && prefs.devChannel == "alpha",
             localTag = versionName
         )
         // notifiedVersion 防止每次启动都弹同一个版本；用户「忽略」或「更新」后都记录

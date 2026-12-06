@@ -322,25 +322,18 @@
     <string name="update_notify_text">点击进入并安装 %s</string>
     <string name="update_pick_apk">从下载目录选安装包</string>
     <string name="update_pick_read_failed">无法读取所选安装包</string>
-    <!-- 开发者测试通道（alpha） -->
+    <!-- 开发者测试通道（只对 alpha 生效；正式版与 beta 普通用户都能收） -->
     <string name="dev_channel_title">开发者测试</string>
-    <string name="dev_channel_desc">验证后可自行选择接收 **Beta** 或 **Alpha** 版本。Alpha 为内部自测包，普通用户永远收不到。</string>
-    <string name="dev_channel_pick">接收版本</string>
-    <string name="dev_channel_beta">接受 Beta</string>
-    <string name="dev_channel_alpha">接受 Alpha</string>
-    <string name="dev_channel_beta_hint">只收 Beta 与正式版，测试包不会打扰你。</string>
-    <string name="dev_channel_alpha_hint">只从 Alpha 序列里挑最新的，用于内部自测。</string>
+    <string name="dev_channel_desc">普通用户默认接收 **正式版** 与 **Beta**。**Alpha** 是内部自测包，验证密码后才能开启。</string>
+    <string name="dev_channel_on_hint">已开启：正式版 &gt; Beta &gt; Alpha，按版本号取最新，不会被降级。</string>
+    <string name="dev_channel_off_hint">已关闭：只接收正式版与 Beta。</string>
     <string name="dev_channel_activate">激活</string>
-    <string name="dev_channel_active">已激活</string>
-    <string name="dev_channel_reset">关闭</string>
     <string name="dev_password_title">开发者密码</string>
     <string name="dev_password_label">密码</string>
     <string name="dev_password_error">密码错误</string>
     <string name="dev_password_confirm">验证</string>
-    <string name="dev_check_alpha">检查 Alpha 版本</string>
     <string name="dev_alpha_none">暂无可用的 Alpha 版本</string>
     <string name="dev_alpha_found">发现 Alpha 版本 %1$s</string>
-    <string name="dev_alpha_hint">开启后「检查更新」只查 Alpha 自测包，允许从 beta / 正式版切过去。</string>
     <string name="widgets_count">%1$d 种</string>
     <string name="habits_count">%1$d 个</string>
     <string name="language_note">其他语言会在翻译完成后开放，不放空选项。</string>
