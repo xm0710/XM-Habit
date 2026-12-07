@@ -21,9 +21,9 @@ android {
         applicationId = "app.sevengrid.clone"
         minSdk = 24
         targetSdk = 35
-        versionCode = 49
-        // 用户拍板：1.23 alpha 1（公告三段式 + 小组件排版与吃豆人 + 开发者通道双选）
-        versionName = "1.23"
+        versionCode = 50
+        // 用户拍板：1.24 alpha 1（统计卡竖轴 3D 翻面：反面全屏详细统计）
+        versionName = "1.24 alpha 1"
     }
 
     testOptions {

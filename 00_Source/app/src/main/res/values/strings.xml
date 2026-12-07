@@ -294,6 +294,11 @@
     <string name="stats_notes_count">笔记 %1$d 条</string>
     <string name="stats_month_met_label">近一月达标</string>
     <string name="stats_weeks_value">%1$d 周</string>
+    <!-- 统计页卡片翻面 -->
+    <string name="stats_flip_open">翻转卡片，查看详细统计</string>
+    <string name="stats_flip_back">翻回正面</string>
+    <string name="stats_flip_title">详细统计</string>
+    <string name="stats_flip_hint">点击任意处翻回正面</string>
     <string name="system_default">跟随系统</string>
     <string name="about_version">版本 %1$s</string>
     <string name="project_repo_title">支持 XM Habit</string>

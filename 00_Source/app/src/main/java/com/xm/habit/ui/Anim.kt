@@ -63,6 +63,7 @@ object AppAnim {
     const val COUNT = 400            // 数字滚动
     const val PROGRESS = 500         // 进度条
     const val PAGE = 280             // 页面/面板转场
+    const val CARD_FLIP = 520        // 统计卡 3D 翻面（0° ↔ 180°，要有厚度感就不能太快）
     const val ROW = 300              // 列表项进入
     const val STAGGER = 40           // 错峰步进
     const val CHART_GROW = 800       // 柱状图首次生长
